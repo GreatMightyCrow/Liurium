@@ -1,7 +1,15 @@
-import type { Board, Task } from "../../lib/ipc/commands";
+import type { Board, Task, TaskPriority } from "../../lib/ipc/commands";
 
 // Where tasks are and where a key would take them (M4-004). Rust holds the order;
 // this only shows a move at once and works out what to ask for.
+
+/** How a card and the dashboard name a priority; none shows nothing. */
+export const PRIORITY_LABEL: Record<TaskPriority, string> = {
+  none: "",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
 
 export interface Place {
   column: number;

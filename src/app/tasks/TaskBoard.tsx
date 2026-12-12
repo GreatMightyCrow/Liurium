@@ -7,12 +7,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import type {
-  Board,
-  BoardColumn,
-  Task,
-  TaskPriority,
-} from "../../lib/ipc/commands";
+import type { Board, BoardColumn, Task } from "../../lib/ipc/commands";
 import type { CommandError } from "../../lib/ipc/errors";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
@@ -23,19 +18,13 @@ import {
   isArrowKey,
   keyboardTarget,
   neighbour,
+  PRIORITY_LABEL,
   type Target,
   taskIn,
   today,
 } from "./board";
 import styles from "./TaskBoard.module.css";
 import { type Drag, useCardDrag } from "./useCardDrag";
-
-const PRIORITY_LABEL: Record<TaskPriority, string> = {
-  none: "",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-};
 
 interface TaskBoardProps {
   board: Board;

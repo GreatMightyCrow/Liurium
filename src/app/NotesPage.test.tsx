@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Router, useLocation } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
@@ -260,6 +267,36 @@ test("a search request opens the Search tab, and a result opens its note", async
   expect(screen.getByTestId("location").textContent).toBe(
     "/notes/Ideas/Garden.md",
   );
+});
+
+test("a search request with words from the dashboard searches for them at once", async () => {
+  listNotesMock.mockResolvedValue(ready([note("a.md")]));
+  vi.mocked(searchNotes).mockResolvedValue({
+    notes: [],
+    projects: [],
+    shortWords: false,
+  });
+  // Asked before the page is there, as the dashboard does.
+  requestSearch("garden plan");
+  renderPage();
+  await screen.findByText("1 note");
+
+  expect(
+    screen.getByRole("tab", { name: "Search" }).getAttribute("aria-selected"),
+  ).toBe("true");
+  const field = screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Search notes",
+  });
+  expect(field.value).toBe("garden plan");
+  await waitFor(() => {
+    expect(vi.mocked(searchNotes)).toHaveBeenCalledWith("garden plan");
+  });
+
+  // A request without words keeps the words already there.
+  act(() => {
+    requestSearch();
+  });
+  expect(field.value).toBe("garden plan");
 });
 
 test("the folders above the open note start open, and the note is marked", async () => {

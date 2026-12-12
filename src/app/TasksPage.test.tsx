@@ -32,6 +32,7 @@ import { CommandFailure } from "../lib/ipc/errors";
 import { axeViolations } from "../test/axe";
 import { NotificationProvider } from "../ui/Notifications";
 import { SAVE_DELAY_MS } from "./tasks/TaskPanel";
+import { requestTask } from "./tasks/taskRequest";
 import { TasksPage } from "./TasksPage";
 
 vi.mock("../lib/ipc/commands", () => ({
@@ -850,4 +851,30 @@ test("a column with tasks cannot be deleted and the board says why", async () =>
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Move the tasks out of this column first.",
   );
+});
+
+test("a task chosen on the dashboard opens in the side panel", async () => {
+  requestTask("2");
+  vi.mocked(taskDetail).mockResolvedValue(detail("2"));
+  open();
+  const panel = await screen.findByRole("region", { name: "Task" });
+  expect(vi.mocked(taskDetail)).toHaveBeenCalledWith("2");
+  expect(panel).toBeDefined();
+  expect(card("Task 2").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a task chosen on the dashboard that is gone since says so, once", async () => {
+  requestTask("gone");
+  const { unmount } = open();
+  await ready();
+  expect(screen.getByRole("alert").textContent).toBe(
+    "That task is no longer on the board.",
+  );
+  expect(screen.queryByRole("region", { name: "Task" })).toBeNull();
+  unmount();
+
+  open();
+  await ready();
+  expect(screen.queryByRole("alert")).toBeNull();
 });

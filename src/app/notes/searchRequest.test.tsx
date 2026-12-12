@@ -35,7 +35,7 @@ test("only Ctrl + Shift + F is the shortcut", () => {
   expect(isSearchShortcut(keys("F", { shiftKey: true }))).toBe(false);
 });
 
-function Listener({ onOpen }: { onOpen: () => void }) {
+function Listener({ onOpen }: { onOpen: (term: string | null) => void }) {
   useSearchRequest(onOpen);
   return null;
 }
@@ -104,4 +104,17 @@ test("the shortcut leads to Notes, and keeps an open note open", () => {
   expect(onOpen).toHaveBeenCalledTimes(2);
 
   expect(press({ ctrlKey: true }).defaultPrevented).toBe(false);
+});
+
+test("a request brings its words along; one without words brings none", () => {
+  const onOpen = vi.fn();
+  requestSearch("garden plan");
+  render(<Listener onOpen={onOpen} />);
+  expect(onOpen).toHaveBeenLastCalledWith("garden plan");
+
+  act(() => {
+    requestSearch();
+  });
+  expect(onOpen).toHaveBeenLastCalledWith(null);
+  expect(onOpen).toHaveBeenCalledTimes(2);
 });

@@ -1,12 +1,16 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Circle } from "lucide-react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import {
+  getCurrentProject,
   listNotes,
+  listProjects,
   type NoteEntry,
   type NotesView,
+  taskBoard,
   waitNoteChanges,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
@@ -23,6 +27,10 @@ vi.mock("../lib/ipc/commands", () => ({
   listNotes: vi.fn(),
   waitNoteChanges: vi.fn(),
   checkNoteChanges: vi.fn(() => Promise.resolve()),
+  getCurrentProject: vi.fn(),
+  taskBoard: vi.fn(),
+  listProjects: vi.fn(),
+  openProject: vi.fn(),
 }));
 
 const listNotesMock = vi.mocked(listNotes);
@@ -57,6 +65,19 @@ function ready(notes: NoteEntry[]): NotesView {
 
 beforeEach(() => {
   listNotesMock.mockReset();
+  // The other widgets get an open project with an empty board and no list.
+  vi.mocked(getCurrentProject).mockResolvedValue({
+    state: "open",
+    project: {
+      id: "p1",
+      name: "Garden",
+      folder: "D:\\Notes\\Garden",
+      readOnly: false,
+      syncedBy: null,
+    },
+  });
+  vi.mocked(taskBoard).mockResolvedValue({ columns: [] });
+  vi.mocked(listProjects).mockResolvedValue([]);
   // No outside change unless a test says so.
   waitMock.mockReset().mockReturnValue(new Promise(() => undefined));
 });
@@ -75,6 +96,14 @@ function renderDashboard(widgets?: readonly WidgetDefinition[]) {
   return memory;
 }
 
+function recentNotesWidget(): WidgetDefinition {
+  const found = dashboardWidgets.find((each) => each.id === "recentNotes");
+  if (found === undefined) {
+    throw new Error("no recent notes widget");
+  }
+  return found;
+}
+
 function widget(name: string): HTMLElement {
   return screen.getByRole("region", { name });
 }
@@ -85,12 +114,36 @@ test("the dashboard is the start page and shows its widgets as named sections", 
   expect(
     screen.getByRole("heading", { level: 1, name: "Dashboard" }),
   ).toBeDefined();
-  expect(dashboardWidgets.map((each) => each.id)).toEqual(["recentNotes"]);
-  const recent = widget("Recent notes");
+  // The set the owner chose and the order of draft 4c (M4-006); the ids stay for
+  // M4-007.
   expect(
-    within(recent).getByRole("heading", { level: 2, name: "Recent notes" }),
+    dashboardWidgets.map((each) => [each.id, each.title, each.size]),
+  ).toEqual([
+    ["recentNotes", "Recently edited", "wide"],
+    ["dueTasks", "Overdue, today and the next 7 days", "wide"],
+    ["tasksOverview", "Board", "normal"],
+    ["recentProjects", "Projects", "normal"],
+  ]);
+  expect(
+    screen
+      .getAllByRole("region")
+      .map((each) => each.getAttribute("data-widget")),
+  ).toEqual(["recentNotes", "dueTasks", "tasksOverview", "recentProjects"]);
+  // The search field sits in the page header, not in a widget.
+  const header = screen.getByRole("heading", { level: 1 }).closest("header");
+  if (header === null) {
+    throw new Error("no page header");
+  }
+  expect(
+    within(header).getByRole("searchbox", {
+      name: "Search notes",
+    }),
   ).toBeDefined();
-  expect(recent.getAttribute("data-size")).toBe("normal");
+  const recent = widget("Recently edited");
+  expect(
+    within(recent).getByRole("heading", { level: 2, name: "Recently edited" }),
+  ).toBeDefined();
+  expect(recent.getAttribute("data-size")).toBe("wide");
   await within(recent).findByRole("link", { name: /Plan\.md/ });
 });
 
@@ -105,10 +158,12 @@ test("recent notes lists the last changed notes first, each opening its note", a
   ];
   listNotesMock.mockResolvedValue(ready(notes));
   const memory = renderDashboard();
-  const recent = widget("Recent notes");
+  const recent = widget("Recently edited");
   expect(within(recent).getByRole("status").textContent).toBe("Loading notes…");
 
   const links = await within(recent).findAllByRole("link");
+  // One row of five tiles at the window's start size (draft 4c).
+  expect(RECENT_NOTES).toBe(5);
   expect(links).toHaveLength(RECENT_NOTES);
   expect(links[0].textContent).toContain("Plan.md");
   expect(links[0].textContent).toContain("Ideas · ");
@@ -152,7 +207,7 @@ test("recent notes says when the project has no notes", async () => {
   listNotesMock.mockResolvedValue(ready([]));
   renderDashboard();
   expect(
-    await within(widget("Recent notes")).findByText(
+    await within(widget("Recently edited")).findByText(
       "This project has no notes yet.",
     ),
   ).toBeDefined();
@@ -161,7 +216,7 @@ test("recent notes says when the project has no notes", async () => {
 test("without an open project, recent notes leads to the projects", async () => {
   listNotesMock.mockResolvedValue({ state: "noProject" });
   const memory = renderDashboard();
-  const recent = widget("Recent notes");
+  const recent = widget("Recently edited");
   expect(
     await within(recent).findByText(
       "No project is open. Open one to see its notes here.",
@@ -179,7 +234,7 @@ test("a failed load shows the widget's own error, and Try again loads again", as
   );
   listNotesMock.mockResolvedValueOnce(ready([note("Plan.md", 1)]));
   renderDashboard();
-  const recent = widget("Recent notes");
+  const recent = widget("Recently edited");
   const alert = await within(recent).findByRole("alert");
   expect(alert.textContent).toContain(
     "Notes could not be listed. Another program is using this data. Close it and try again.",
@@ -195,7 +250,7 @@ test("a failed load shows the widget's own error, and Try again loads again", as
 test("an unexpected failure says only that something went wrong, never its text", async () => {
   listNotesMock.mockRejectedValue(new Error("secret note text"));
   renderDashboard();
-  const alert = await within(widget("Recent notes")).findByRole("alert");
+  const alert = await within(widget("Recently edited")).findByRole("alert");
   expect(alert.textContent).toContain("Notes could not be listed.");
   expect(alert.textContent).not.toContain("secret note text");
 });
@@ -231,9 +286,21 @@ test("a widget that throws shows its own error; the page and the other widgets k
   broken = true;
   listNotesMock.mockResolvedValue(ready([note("Plan.md", 1)]));
   renderDashboard([
-    { id: "broken", title: "Broken", size: "wide", Body: Throwing },
-    dashboardWidgets[0],
-    { id: "other", title: "Other", size: "normal", Body: Loading },
+    {
+      id: "broken",
+      title: "Broken",
+      icon: Circle,
+      size: "wide",
+      Body: Throwing,
+    },
+    recentNotesWidget(),
+    {
+      id: "other",
+      title: "Other",
+      icon: Circle,
+      size: "normal",
+      Body: Loading,
+    },
   ]);
 
   const failed = widget("Broken");
@@ -246,7 +313,7 @@ test("a widget that throws shows its own error; the page and the other widgets k
   expect(
     screen.getByRole("heading", { level: 1, name: "Dashboard" }),
   ).toBeDefined();
-  await within(widget("Recent notes")).findByRole("link", {
+  await within(widget("Recently edited")).findByRole("link", {
     name: /Plan\.md/,
   });
   expect(within(widget("Other")).getByRole("status").textContent).toBe(
@@ -279,7 +346,7 @@ test("a change outside Liurium loads the widgets again, keeping the old list mea
       }),
     );
   renderDashboard();
-  const recent = widget("Recent notes");
+  const recent = widget("Recently edited");
   await within(recent).findByRole("link", { name: /Plan\.md/ });
 
   await act(async () => {

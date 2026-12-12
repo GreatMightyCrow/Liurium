@@ -36,10 +36,12 @@ interface WidgetFrameProps {
   widget: WidgetDefinition;
 }
 
-// One widget on the dashboard: a section named by its title, in its grid cell.
+// One widget on the dashboard: a section named by its title, in its grid cell. No
+// box around it (owner's choice of draft 4c in M4-006): the small title with its
+// icon and the space between sections set the widgets apart.
 export function WidgetFrame({ widget }: WidgetFrameProps) {
   const heading = useId();
-  const { Body } = widget;
+  const { Body, icon: Icon } = widget;
   return (
     <section
       aria-labelledby={heading}
@@ -48,6 +50,7 @@ export function WidgetFrame({ widget }: WidgetFrameProps) {
       data-widget={widget.id}
     >
       <h2 id={heading} className={styles.title}>
+        <Icon className={styles.icon} strokeWidth={1.5} aria-hidden />
         {widget.title}
       </h2>
       <WidgetBoundary>

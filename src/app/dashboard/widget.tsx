@@ -1,4 +1,4 @@
-import { CircleX, LoaderCircle } from "lucide-react";
+import { CircleX, LoaderCircle, type LucideIcon } from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -9,12 +9,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { useLocation } from "wouter";
 import { type CommandError, CommandFailure } from "../../lib/ipc/errors";
 import { Button } from "../../ui/Button";
 import { commandErrorMessage } from "../commandErrorMessage";
 import styles from "./Dashboard.module.css";
 
-/** "normal" takes one cell of the grid; "wide" takes a whole row. */
+/** "normal" takes half a row, a whole one in a narrow window; "wide" takes a
+ *  whole row. */
 export type WidgetSize = "normal" | "wide";
 
 // The contract every dashboard widget follows (M4-005). The frame gives it a titled
@@ -25,6 +27,8 @@ export interface WidgetDefinition {
   /** Stable name; a saved layout (M4-007) refers to widgets by it. */
   id: string;
   title: string;
+  /** Shown before the title, which names the section. */
+  icon: LucideIcon;
   size: WidgetSize;
   Body: ComponentType;
 }
@@ -36,6 +40,10 @@ export type WidgetData<T> =
 
 /** Counts changes to notes outside Liurium; widgets load again when it moves. */
 export const DashboardChanges = createContext(0);
+
+/** Moves that count: a widget that changed what the others show (another project
+ *  opened, M4-006) makes every widget load again. */
+export const DashboardRefresh = createContext<() => void>(() => undefined);
 
 function errorOf(reason: unknown): CommandError {
   return reason instanceof CommandFailure ? reason.error : { kind: "internal" };
@@ -123,6 +131,24 @@ export function WidgetContent<T>({
     );
   }
   return children(data.value);
+}
+
+/** What a widget about the open project shows when none is open. */
+export function NoProject({ text }: { text: string }) {
+  const [, navigate] = useLocation();
+  return (
+    <div className={styles.empty}>
+      <p className={styles.note}>{text}</p>
+      <Button
+        size="sm"
+        onClick={() => {
+          navigate("/projects");
+        }}
+      >
+        Go to Projects
+      </Button>
+    </div>
+  );
 }
 
 interface WidgetProblemProps {

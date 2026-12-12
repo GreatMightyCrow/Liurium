@@ -175,7 +175,10 @@ function Content({
   const forgetReveal = useCallback(() => {
     setReveal(null);
   }, []);
-  useSearchRequest(() => {
+  useSearchRequest((term) => {
+    if (term !== null) {
+      setQuery(term);
+    }
     setListTab("search");
     setListHidden(false);
     setSearchFocus((last) => last + 1);

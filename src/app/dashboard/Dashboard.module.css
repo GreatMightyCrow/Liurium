@@ -1,42 +1,79 @@
 @layer components {
-  /* A fixed grid (owner decision Q2): as many columns as fit, each at least one
-     widget wide; at high zoom or in a narrow window one column. */
-  .grid {
+  /* The page (draft 4c, M4-006): the day line, then the widgets. No boxes around
+     widgets: space and small titles set them apart. */
+  .page {
     display: grid;
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(100%, var(--size-widget)), 1fr)
-    );
-    gap: var(--space-4);
-    align-items: start;
+    gap: var(--space-6);
     max-width: var(--size-page-max);
     padding: var(--space-5);
   }
 
-  /* A widget is a quiet surface in the page, like a card; no shadow. */
+  /* Two columns at most, each at least one widget wide; at high zoom or in a
+     narrow window one column. A wide widget takes the whole row. */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(
+        min(100%, max(var(--size-widget), calc((100% - var(--space-6)) / 2))),
+        1fr
+      )
+    );
+    gap: var(--space-6);
+    align-items: start;
+  }
+
   .widget {
     display: grid;
     gap: var(--space-3);
     min-width: 0;
-    padding: var(--space-4);
-    border: var(--border-width) solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
   }
 
-  /* A wide widget takes the whole row, so it never forces a second column. */
   .widget[data-size="wide"] {
     grid-column: 1 / -1;
   }
 
+  /* A widget's title: small and quiet, with its icon; the content carries the
+     weight. */
   .title {
-    font-size: var(--font-size-md);
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
     font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
   }
 
-  /* Loading, empty, and error text: quiet text with its icon beside the first
-     line, also when the text wraps. */
+  /* --- The day line ------------------------------------------------------- */
+
+  .today {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .date {
+    margin: 0;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+  }
+
+  .summary {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  /* Overdue tasks: weight and color, and the word "overdue" says it too. */
+  .late {
+    color: var(--color-danger);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* --- States: loading, empty, error ---------------------------------------- */
+
+  /* Quiet text with its icon beside the first line, also when the text wraps. */
   .note {
     display: flex;
     gap: var(--space-2);
@@ -77,33 +114,22 @@
     }
   }
 
-  .list {
+  /* A widget's content above a link to its page. */
+  .stack {
     display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    gap: var(--space-3);
   }
 
-  /* One note: icon and name on the first line, folder and time below. */
-  .entry {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-2);
-    align-items: center;
-    padding: var(--space-1) var(--space-2);
-    margin-inline: calc(var(--space-2) * -1);
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    text-decoration: none;
+  /* "And 3 more", "Open the board": a quiet link to the page behind a widget. */
+  .more {
+    justify-self: start;
+    color: var(--color-accent-text);
+    font-size: var(--font-size-sm);
   }
 
-  .entry:hover {
-    background: var(--color-surface-elevated);
-  }
-
-  .entry:focus-visible {
+  .more:focus-visible {
     outline: var(--focus-ring-width) solid var(--color-accent-text);
-    outline-offset: calc(var(--focus-ring-width) * -1);
+    outline-offset: var(--focus-ring-offset);
   }
 
   .name {
@@ -112,10 +138,329 @@
   }
 
   .meta {
-    grid-column: 2;
     min-width: 0;
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-xs);
     overflow-wrap: anywhere;
+  }
+
+  /* --- Recently edited: a row of tiles ---------------------------------------- */
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, var(--size-note-tile)), 1fr)
+    );
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tiles li {
+    display: grid;
+  }
+
+  /* The surface sets a tile apart from the page; the time sits at its foot, so
+     tiles in a row line up whatever their names' length. */
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  /* A line, not a lighter surface: in light mode the lighter surface is the page. */
+  .tile:hover {
+    box-shadow: inset 0 0 0 var(--border-width) var(--color-border-control);
+  }
+
+  .tile:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .tileName {
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .tile .meta {
+    margin-block-start: auto;
+  }
+
+  /* --- Due tasks: a table ------------------------------------------------------ */
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+  }
+
+  .table th {
+    padding: 0 var(--space-3) var(--space-2);
+    border-block-end: var(--border-width) solid var(--color-border);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-regular);
+    text-align: start;
+  }
+
+  .table th:first-child {
+    width: 55%;
+  }
+
+  .table td {
+    padding: var(--space-2) var(--space-3);
+    border-block-end: var(--border-width) solid var(--color-border);
+    overflow-wrap: anywhere;
+  }
+
+  /* The task's button fills its cell, so the cell has no padding of its own. */
+  .table td:first-child {
+    padding: 0;
+  }
+
+  /* Overdue: a red line at the start and the lateness in red; today: an accent
+     line and bold text. The Due cell says both in words. */
+  .table tr[data-due="overdue"] td:first-child {
+    box-shadow: inset var(--border-width-mark) 0 0 var(--color-danger);
+  }
+
+  .table tr[data-due="overdue"] td:nth-child(2) {
+    color: var(--color-danger);
+  }
+
+  .table tr[data-due="today"] td:first-child {
+    box-shadow: inset var(--border-width-mark) 0 0 var(--color-accent);
+  }
+
+  .table tr[data-due="today"] td {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .task {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--font-size-base);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .task:hover {
+    background: var(--color-surface);
+  }
+
+  .task:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  /* A task in a column after the first is under way. */
+  .task .icon[data-started] {
+    color: var(--color-accent-text);
+  }
+
+  .quiet {
+    color: var(--color-text-secondary);
+  }
+
+  /* --- Board: one bar split by column, the numbers below -------------------- */
+
+  .bar {
+    display: flex;
+    gap: var(--border-width-mark);
+    height: var(--space-2);
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+  }
+
+  .bar [data-stage="first"],
+  .swatch[data-stage="first"] {
+    background: var(--color-border-control);
+  }
+
+  .bar [data-stage="middle"],
+  .swatch[data-stage="middle"] {
+    background: var(--color-accent);
+  }
+
+  .bar [data-stage="last"],
+  .swatch[data-stage="last"] {
+    background: var(--color-success);
+  }
+
+  .counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+  }
+
+  .count {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  /* The number shows before the column's name. */
+  .count dd {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    order: -1;
+    margin: 0;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .swatch {
+    width: var(--space-2);
+    height: var(--space-2);
+    border-radius: var(--radius-sm);
+  }
+
+  /* --- Projects: one line each ---------------------------------------------- */
+
+  .projects {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* A link or a button; the open project is plain text. */
+  .project {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    align-items: baseline;
+    width: calc(100% + var(--space-2) * 2);
+    padding: var(--space-1) var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+  }
+
+  .project .name {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .folder {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .state {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+  }
+
+  .project[data-current] .state {
+    color: var(--color-accent-text);
+  }
+
+  .project:is(a, button) {
+    cursor: pointer;
+  }
+
+  .project:is(a, button):not(:disabled):hover {
+    background: var(--color-surface);
+  }
+
+  .project:disabled {
+    cursor: default;
+    opacity: var(--opacity-disabled);
+  }
+
+  .project:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  /* --- The search field in the page header ---------------------------------- */
+
+  /* It gives way before the page title does in a narrow window. */
+  .search {
+    position: relative;
+    display: flex;
+    flex: 0 1 var(--size-header-search);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .search .icon {
+    position: absolute;
+    inset-inline-start: var(--space-3);
+    pointer-events: none;
+  }
+
+  .input {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--size-control-md);
+    padding-inline: calc(var(--space-3) + var(--size-icon-sm) + var(--space-2))
+      var(--space-3);
+    border: var(--border-width) solid var(--color-border-control);
+    border-radius: var(--radius-sm);
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font: inherit;
+  }
+
+  /* The browser's own clear button does not follow the theme. */
+  .input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  .input::placeholder {
+    color: var(--color-text-secondary);
+  }
+
+  .input:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  /* Windows contrast themes drop backgrounds and shadows: tiles get a line, and
+     the bar and its keys the text color, split by their gaps. The words still say
+     which tasks are late. */
+  @media (forced-colors: active) {
+    .tile {
+      border: var(--border-width) solid CanvasText;
+    }
+
+    .bar [data-stage],
+    .swatch[data-stage] {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
   }
 }

@@ -2,27 +2,30 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 
 // Ctrl + Shift + F and the sidebar's Search open the Notes page's Search tab
-// (M4-002). A request made before the Notes page is there waits for it.
+// (M4-002); the dashboard's search field (M4-006) brings its words along. A
+// request made before the Notes page is there waits for it.
 
 const EVENT = "liurium:search";
-let pending = false;
+/** `null`: nothing asked. `term` is `null` when the request keeps the last words. */
+let pending: { term: string | null } | null = null;
 
-export function requestSearch(): void {
-  pending = true;
+export function requestSearch(term: string | null = null): void {
+  pending = { term };
   window.dispatchEvent(new Event(EVENT));
 }
 
 /** Calls `open` once for each request, also one made before this mounted. */
-export function useSearchRequest(open: () => void): void {
+export function useSearchRequest(open: (term: string | null) => void): void {
   const latest = useRef(open);
   useEffect(() => {
     latest.current = open;
   });
   useEffect(() => {
     const take = () => {
-      if (pending) {
-        pending = false;
-        latest.current();
+      if (pending !== null) {
+        const { term } = pending;
+        pending = null;
+        latest.current(term);
       }
     };
     take();

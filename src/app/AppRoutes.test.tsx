@@ -52,5 +52,5 @@ test("the start page is the dashboard with its widgets, not a placeholder", () =
       <AppRoutes />
     </Router>,
   );
-  expect(screen.getByRole("region", { name: "Recent notes" })).toBeDefined();
+  expect(screen.getByRole("region", { name: "Recently edited" })).toBeDefined();
 });

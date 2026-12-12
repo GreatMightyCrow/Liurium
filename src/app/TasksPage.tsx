@@ -31,7 +31,7 @@ import { TextField } from "../ui/TextField";
 import { commandErrorMessage } from "./commandErrorMessage";
 import { noteHref } from "./NotesPage";
 import { ExportDialog } from "./tasks/ExportDialog";
-import { movedTask, type Target, today } from "./tasks/board";
+import { movedTask, type Target, taskIn, today } from "./tasks/board";
 import {
   countTasks,
   filteredBoard,
@@ -47,6 +47,7 @@ import {
 import { focusCard, TaskBoard } from "./tasks/TaskBoard";
 import { TaskFilterBar } from "./tasks/TaskFilterBar";
 import { TaskPanel } from "./tasks/TaskPanel";
+import { takeTaskRequest } from "./tasks/taskRequest";
 import { useDescriptionSearch } from "./tasks/useDescriptionSearch";
 import panelStyles from "./tasks/TaskPanel.module.css";
 import styles from "./TasksPage.module.css";
@@ -123,6 +124,15 @@ export function TasksPage() {
     void loadPage().then((next) => {
       if (current) {
         setLoaded(next);
+        // A task chosen on the dashboard opens here; one gone since says so.
+        const wanted = takeTaskRequest();
+        if (wanted !== null && next.status === "ready") {
+          if (taskIn(next.board, wanted) === null) {
+            setProblem("That task is no longer on the board.");
+          } else {
+            setPanel({ kind: "task", task: wanted });
+          }
+        }
       }
     });
     return () => {
