@@ -13,6 +13,7 @@ import {
   listNotes,
   type NoteEntry,
   type NotesView,
+  openProject,
   projectTags,
   searchNotes,
   type SkippedNotes,
@@ -297,6 +298,54 @@ test("a search request with words from the dashboard searches for them at once",
     requestSearch();
   });
   expect(field.value).toBe("garden plan");
+});
+
+/** Searches for "tomato" and clicks the other project the search names. */
+async function openOtherProjectFromSearch() {
+  listNotesMock.mockResolvedValue(ready([note("a.md")]));
+  vi.mocked(searchNotes).mockResolvedValue({
+    notes: [],
+    projects: [{ id: "other-id", name: "Tomato farm", open: false }],
+    shortWords: false,
+  });
+  renderPage("/notes/a.md");
+  await screen.findByText("1 note");
+  act(() => {
+    requestSearch("tomato");
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /Tomato farm/ }));
+  expect(vi.mocked(openProject)).toHaveBeenCalledWith("other-id");
+}
+
+test("another project opened from a search result shows its notes", async () => {
+  vi.mocked(openProject).mockReset().mockResolvedValue({
+    id: "other-id",
+    name: "Tomato farm",
+    folder: "D:\\Farm",
+    readOnly: false,
+    syncedBy: null,
+  });
+  await openOtherProjectFromSearch();
+  const asked = listNotesMock.mock.calls.length;
+
+  await waitFor(() => {
+    expect(screen.getByTestId("location").textContent).toBe("/notes");
+  });
+  // The note list is asked for again, now for the other project.
+  expect(listNotesMock.mock.calls.length).toBeGreaterThan(asked);
+});
+
+test("a project that cannot be opened from a search result leads to the Projects page", async () => {
+  vi.mocked(openProject)
+    .mockReset()
+    .mockRejectedValue(
+      new CommandFailure("open_project", { kind: "notFound" }),
+    );
+  await openOtherProjectFromSearch();
+
+  await waitFor(() => {
+    expect(screen.getByTestId("location").textContent).toBe("/projects");
+  });
 });
 
 test("the folders above the open note start open, and the note is marked", async () => {
