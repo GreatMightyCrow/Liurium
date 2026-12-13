@@ -20,12 +20,14 @@ interface TooltipProps {
 }
 
 // Tooltips are visual only (ADR-0012): screen readers get the trigger's own name.
+// So the text is hidden from them too; otherwise it sits in its own portal outside
+// every landmark and is read a second time (M4-011).
 export function Tooltip({ label, children }: TooltipProps) {
   return (
     <BaseTooltip.Root>
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner className={styles.positioner}>
+        <BaseTooltip.Positioner className={styles.positioner} aria-hidden>
           <BaseTooltip.Popup className={styles.tooltip}>
             {label}
           </BaseTooltip.Popup>

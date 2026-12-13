@@ -453,6 +453,17 @@ test("the open dialog has no accessibility violations", async () => {
   expect(await axeViolations()).toEqual([]);
 });
 
+test("an arrow's tooltip in the open dialog has no accessibility violations", async () => {
+  await renderPage();
+  await openDialog();
+  // Keyboard focus opens the tooltip at once, in a portal of its own (M4-011).
+  act(() => {
+    screen.getByRole("button", { name: "Move Projects up" }).focus();
+  });
+  await screen.findByText("Move Projects up", { ignore: "button" });
+  expect(await axeViolations()).toEqual([]);
+});
+
 test("every widget of this version can be arranged", () => {
   expect(dashboardWidgets.map((each) => each.id)).toEqual(IDS);
   expect(dashboardWidgets.map((each) => each.title)).toEqual(TITLES);
