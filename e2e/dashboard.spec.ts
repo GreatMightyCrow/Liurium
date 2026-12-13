@@ -109,7 +109,10 @@ test("the dashboard's day line, task, project and search widgets lead to their p
     name: "Overdue, today and the next 7 days",
   });
   const water = due.getByRole("button", { name: "Water the beds" });
-  const row = due.getByRole("row").filter({ has: water });
+  // `has` is looked for inside each row, so it must not start from the region.
+  const row = due
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Water the beds" }) });
   await expect(row.getByRole("cell")).toHaveText([
     "Water the beds",
     "Today",
