@@ -449,6 +449,47 @@
     outline-offset: var(--focus-ring-offset);
   }
 
+  /* --- Customize dialog (M4-007) ------------------------------------------- */
+
+  .arrange {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* One widget: its checkbox and name, then the two arrows. */
+  .place {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    padding-block: var(--space-1);
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
+  .show {
+    display: flex;
+    flex: 1;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  .show input {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+
+  .show input:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: var(--focus-ring-offset);
+  }
+
   /* Windows contrast themes drop backgrounds and shadows: tiles get a line, and
      the bar and its keys the text color, split by their gaps. The words still say
      which tasks are late. */

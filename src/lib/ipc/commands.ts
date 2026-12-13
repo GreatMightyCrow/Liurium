@@ -31,6 +31,8 @@ import type { SaveState } from "./bindings/SaveState";
 import type { ProjectEntry } from "./bindings/ProjectEntry";
 import type { ProjectInfo } from "./bindings/ProjectInfo";
 import type { ProjectStatus } from "./bindings/ProjectStatus";
+import type { DashboardLayout } from "./bindings/DashboardLayout";
+import type { DashboardLayoutView } from "./bindings/DashboardLayoutView";
 import type { Settings } from "./bindings/Settings";
 import type { SettingsView } from "./bindings/SettingsView";
 import { toCommandFailure } from "./errors";
@@ -41,6 +43,8 @@ export type {
   AppInfo,
   ConflictChoice,
   CurrentProject,
+  DashboardLayout,
+  DashboardLayoutView,
   NoteLink,
   NoteMarks,
   NoteProperties,
@@ -95,6 +99,7 @@ export type { StartWith } from "./bindings/StartWith";
 export type { SyncTool } from "./bindings/SyncTool";
 export type { ThemeChoice } from "./bindings/ThemeChoice";
 export type { Zoom } from "./bindings/Zoom";
+export type { WidgetPlace } from "./bindings/WidgetPlace";
 
 // One function per Rust command (src-tauri/src/commands). Each command also needs
 // its permission in src-tauri/capabilities/default.json (Security Model, ADR-0018).
@@ -152,6 +157,15 @@ export function getSettings(): Promise<SettingsView> {
 /** Saves, then Rust changes the window's icon, background, mode, and zoom at once. */
 export function updateSettings(settings: Settings): Promise<SettingsView> {
   return call("update_settings", { settings });
+}
+
+/** The dashboard's arrangement (M4-007); none stored means the page's own order. */
+export function getDashboardLayout(): Promise<DashboardLayoutView> {
+  return call("get_dashboard_layout");
+}
+
+export function setDashboardLayout(layout: DashboardLayout): Promise<void> {
+  return call("set_dashboard_layout", { layout });
 }
 
 /** Closes Liurium and starts it again, so a new window frame applies. */

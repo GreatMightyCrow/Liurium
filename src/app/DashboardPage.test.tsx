@@ -6,6 +6,7 @@ import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import {
   getCurrentProject,
+  getDashboardLayout,
   listNotes,
   listProjects,
   type NoteEntry,
@@ -14,7 +15,7 @@ import {
   waitNoteChanges,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
-import { DashboardPage } from "./DashboardPage";
+import { DashboardBody, DashboardPage } from "./DashboardPage";
 import { RECENT_NOTES, recentNotes } from "./dashboard/RecentNotes";
 import {
   useWidgetData,
@@ -31,6 +32,8 @@ vi.mock("../lib/ipc/commands", () => ({
   taskBoard: vi.fn(),
   listProjects: vi.fn(),
   openProject: vi.fn(),
+  getDashboardLayout: vi.fn(),
+  setDashboardLayout: vi.fn(),
 }));
 
 const listNotesMock = vi.mocked(listNotes);
@@ -78,6 +81,11 @@ beforeEach(() => {
   });
   vi.mocked(taskBoard).mockResolvedValue({ columns: [] });
   vi.mocked(listProjects).mockResolvedValue([]);
+  // Nothing stored: every widget shows in its own order.
+  vi.mocked(getDashboardLayout).mockResolvedValue({
+    layout: { widgets: [] },
+    fellBack: false,
+  });
   // No outside change unless a test says so.
   waitMock.mockReset().mockReturnValue(new Promise(() => undefined));
 });
@@ -86,13 +94,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderDashboard(widgets?: readonly WidgetDefinition[]) {
+/** The page below its header, with these widgets; the arrangement is tested in
+ *  `customize.test.tsx`. */
+function renderDashboard(
+  widgets: readonly WidgetDefinition[] = dashboardWidgets,
+) {
   const memory = memoryLocation({ path: "/", record: true });
   render(
     <Router hook={memory.hook}>
-      <DashboardPage widgets={widgets} />
+      <DashboardBody widgets={widgets} />
     </Router>,
   );
+  return memory;
+}
+
+/** The whole page, once its arrangement has loaded. */
+async function renderPage() {
+  const memory = memoryLocation({ path: "/", record: true });
+  render(
+    <Router hook={memory.hook}>
+      <DashboardPage />
+    </Router>,
+  );
+  await screen.findAllByRole("region");
   return memory;
 }
 
@@ -110,7 +134,7 @@ function widget(name: string): HTMLElement {
 
 test("the dashboard is the start page and shows its widgets as named sections", async () => {
   listNotesMock.mockResolvedValue(ready([note("Plan.md", 1)]));
-  renderDashboard();
+  await renderPage();
   expect(
     screen.getByRole("heading", { level: 1, name: "Dashboard" }),
   ).toBeDefined();
@@ -310,9 +334,6 @@ test("a widget that throws shows its own error; the page and the other widgets k
     "This widget could not be shown. The other widgets still work.",
   );
   expect(alert.textContent).not.toContain("secret note text");
-  expect(
-    screen.getByRole("heading", { level: 1, name: "Dashboard" }),
-  ).toBeDefined();
   await within(widget("Recently edited")).findByRole("link", {
     name: /Plan\.md/,
   });

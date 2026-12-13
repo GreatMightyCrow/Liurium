@@ -26,6 +26,7 @@ use super::search::{NoteHit, ProjectHit, SearchExcerpt, SearchResults};
 use super::settings::SettingsView;
 use super::task_export::TaskExport;
 use super::{AppInfo, CommandError, DataStatus};
+use crate::domain::dashboard::{DashboardLayout, DashboardLayoutView, WidgetPlace};
 use crate::domain::notes::properties::{Edit, Value};
 use crate::domain::projects::{
     PropertyKind,
@@ -65,6 +66,9 @@ fn typescript_bindings_match_the_rust_types() {
         output::<SettingsView>(&config),
         output::<StartWith>(&config),
         output::<Zoom>(&config),
+        output::<DashboardLayout>(&config),
+        output::<DashboardLayoutView>(&config),
+        output::<WidgetPlace>(&config),
         output::<AppDataInfo>(&config),
         output::<NoteEntry>(&config),
         output::<SkippedNotes>(&config),

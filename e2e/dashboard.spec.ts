@@ -148,3 +148,51 @@ test("the dashboard's day line, task, project and search widgets lead to their p
   await expect(panel).toBeVisible();
   await expect(panel.getByLabel("Due")).toHaveValue(today());
 });
+
+test("the dashboard keeps its arrangement after a restart", async ({ app }) => {
+  let page = await app.launch();
+  const regions = page.locator("[data-widget]");
+  await expect(regions).toHaveCount(4);
+
+  await page.getByRole("button", { name: "Customize" }).click();
+  const dialog = page.getByRole("dialog", { name: "Customize dashboard" });
+  await dialog.getByRole("checkbox", { name: "Board" }).uncheck();
+  await dialog.getByRole("button", { name: "Move Projects up" }).click();
+  await dialog.getByRole("button", { name: "Move Projects up" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  const arranged = ["recentNotes", "recentProjects", "dueTasks"];
+  await expect
+    .poll(() =>
+      regions.evaluateAll((all) =>
+        all.map((each) => each.getAttribute("data-widget")),
+      ),
+    )
+    .toEqual(arranged);
+
+  page = await app.launch();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Dashboard" }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-widget]")
+        .evaluateAll((all) =>
+          all.map((each) => each.getAttribute("data-widget")),
+        ),
+    )
+    .toEqual(arranged);
+
+  // Reset brings back the default, also after the next restart.
+  await page.getByRole("button", { name: "Customize" }).click();
+  await page
+    .getByRole("dialog", { name: "Customize dashboard" })
+    .getByRole("button", { name: "Reset to default" })
+    .click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.locator("[data-widget]")).toHaveCount(4);
+  page = await app.launch();
+  await expect(page.locator("[data-widget]")).toHaveCount(4);
+});

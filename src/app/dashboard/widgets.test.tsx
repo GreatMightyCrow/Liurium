@@ -12,6 +12,7 @@ import { memoryLocation } from "wouter/memory-location";
 import {
   type Board,
   getCurrentProject,
+  getDashboardLayout,
   listNotes,
   listProjects,
   openProject,
@@ -22,7 +23,7 @@ import {
 } from "../../lib/ipc/commands";
 import { CommandFailure } from "../../lib/ipc/errors";
 import { axeViolations } from "../../test/axe";
-import { DashboardPage } from "../DashboardPage";
+import { DashboardBody, DashboardPage } from "../DashboardPage";
 import { useSearchRequest } from "../notes/searchRequest";
 import { dueLabel } from "../tasks/board";
 import { takeTaskRequest } from "../tasks/taskRequest";
@@ -36,6 +37,7 @@ import {
   whenDue,
 } from "./DueTasks";
 import { RECENT_PROJECTS, RecentProjects } from "./RecentProjects";
+import { SearchField } from "./SearchField";
 import { TasksOverview } from "./TasksOverview";
 import type { WidgetDefinition } from "./widget";
 import { dashboardWidgets } from "./widgets";
@@ -48,6 +50,8 @@ vi.mock("../../lib/ipc/commands", () => ({
   taskBoard: vi.fn(),
   listProjects: vi.fn(),
   openProject: vi.fn(),
+  getDashboardLayout: vi.fn(),
+  setDashboardLayout: vi.fn(),
 }));
 
 const currentMock = vi.mocked(getCurrentProject);
@@ -79,6 +83,10 @@ beforeEach(() => {
   boardMock.mockReset();
   projectsMock.mockReset();
   openMock.mockReset();
+  vi.mocked(getDashboardLayout).mockResolvedValue({
+    layout: { widgets: [] },
+    fellBack: false,
+  });
 });
 
 afterEach(() => {
@@ -94,7 +102,7 @@ function renderWidgets(widgets: readonly WidgetDefinition[]) {
   const memory = memoryLocation({ path: "/", record: true });
   render(
     <Router hook={memory.hook}>
-      <DashboardPage widgets={widgets} dayLine={false} />
+      <DashboardBody widgets={widgets} dayLine={false} />
     </Router>,
   );
   return memory;
@@ -519,7 +527,12 @@ function Listener({ onOpen }: { onOpen: (term: string | null) => void }) {
 }
 
 test("the search field hands its words to the Search tab of the Notes page", () => {
-  const memory = renderWidgets([]);
+  const memory = memoryLocation({ path: "/", record: true });
+  render(
+    <Router hook={memory.hook}>
+      <SearchField />
+    </Router>,
+  );
   const form = screen.getByRole("search");
   const field = within(form).getByRole("searchbox", { name: "Search notes" });
 
@@ -586,7 +599,7 @@ function renderDayLine() {
   const memory = memoryLocation({ path: "/" });
   render(
     <Router hook={memory.hook}>
-      <DashboardPage widgets={[]} />
+      <DashboardBody widgets={null} />
     </Router>,
   );
 }

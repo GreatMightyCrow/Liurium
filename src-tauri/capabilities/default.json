@@ -19,6 +19,8 @@
     "allow-separate-project-copy",
     "allow-get-settings",
     "allow-update-settings",
+    "allow-get-dashboard-layout",
+    "allow-set-dashboard-layout",
     "allow-restart-app",
     "allow-app-data-info",
     "allow-open-app-data-folder",

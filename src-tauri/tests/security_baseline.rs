@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 59] = [
+const REVIEWED_PERMISSIONS: [&str; 61] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -44,6 +44,10 @@ const REVIEWED_PERMISSIONS: [&str; 59] = [
     "allow-get-settings",
     "allow-update-settings",
     "allow-restart-app",
+    // Dashboard arrangement (M4-007): a list of widget ids and shown flags; Rust checks
+    // ids, count, and duplicates before it stores the JSON in app.db.
+    "allow-get-dashboard-layout",
+    "allow-set-dashboard-layout",
     // App data folder (M3-009): no arguments; the folder is the one Rust chose at start.
     // Pruning deletes only Liurium's backup names there and keeps the newest three.
     "allow-app-data-info",

@@ -1,4 +1,4 @@
-//! Settings commands (M2-007, M3-009). The page sends whole `Settings`; serde rejects
+//! Settings commands (M2-007, M3-009), and the dashboard's arrangement (M4-007). The page sends whole `Settings`; serde rejects
 //! any value outside the allowed themes, modes, frame styles, startup choices, and
 //! zoom steps before Rust sees it.
 
@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State, WebviewWindow};
 
 use super::{CommandError, Workspace};
+use crate::domain::dashboard::{self, DashboardLayout, DashboardLayoutView};
 use crate::domain::settings::{self, Loaded, SettingKey, Settings, Zoom};
 use crate::frame::FrameStyle;
 use crate::window;
@@ -105,4 +106,23 @@ pub fn update_settings(
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {
     app.request_restart();
+}
+
+/// The dashboard's arrangement (M4-007), read from `app.db` each time; a stored value
+/// outside the rules reads as none and says so.
+#[tauri::command]
+pub fn get_dashboard_layout(
+    workspace: State<'_, Workspace>,
+) -> Result<DashboardLayoutView, CommandError> {
+    Ok(dashboard::load(&workspace.app()?)?)
+}
+
+/// serde checks the layout (ids, each once, at most `MAX_WIDGETS`) before Rust sees
+/// it; the page cannot send anything else.
+#[tauri::command]
+pub fn set_dashboard_layout(
+    layout: DashboardLayout,
+    workspace: State<'_, Workspace>,
+) -> Result<(), CommandError> {
+    Ok(dashboard::save(&workspace.app()?, &layout)?)
 }

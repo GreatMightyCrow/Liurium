@@ -46,11 +46,14 @@ test("a page that fails to render leaves the other pages working", () => {
   expect(screen.getByRole("heading", { name: "Dashboard" })).toBeDefined();
 });
 
-test("the start page is the dashboard with its widgets, not a placeholder", () => {
+test("the start page is the dashboard with its widgets, not a placeholder", async () => {
   render(
     <Router hook={useHashLocation}>
       <AppRoutes />
     </Router>,
   );
-  expect(screen.getByRole("region", { name: "Recently edited" })).toBeDefined();
+  // Without Tauri the arrangement cannot load, so the default shows.
+  expect(
+    await screen.findByRole("region", { name: "Recently edited" }),
+  ).toBeDefined();
 });

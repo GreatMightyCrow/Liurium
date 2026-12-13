@@ -14,6 +14,8 @@ const COMMANDS: &[&str] = &[
     "get_settings",
     "update_settings",
     "restart_app",
+    "get_dashboard_layout",
+    "set_dashboard_layout",
     "app_data_info",
     "open_app_data_folder",
     "prune_backups",
