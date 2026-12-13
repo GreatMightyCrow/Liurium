@@ -55,6 +55,7 @@ pub fn run() {
             commands::links::note_links,
             commands::links::backlinks,
             commands::links::project_tags,
+            commands::graph::note_graph,
             commands::properties::edit_property,
             commands::properties::property_kinds,
             commands::properties::set_property_kind,

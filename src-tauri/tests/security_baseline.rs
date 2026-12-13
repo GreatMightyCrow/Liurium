@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 61] = [
+const REVIEWED_PERMISSIONS: [&str; 62] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -75,6 +75,8 @@ const REVIEWED_PERMISSIONS: [&str; 61] = [
     "allow-backlinks",
     // Tags (M3-007): no arguments; tags of the open project from the cache.
     "allow-project-tags",
+    // Graph (M5-001): no arguments; reads the open project's cache and its tasks.
+    "allow-note-graph",
     // Properties (M3-015): a pure text change, nothing written; the kinds of the open
     // project, and one kind chosen by the user.
     "allow-edit-property",

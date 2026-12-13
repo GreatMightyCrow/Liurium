@@ -4,6 +4,9 @@
 
 pub mod backlinks;
 pub mod external;
+pub mod graph;
+#[cfg(test)]
+mod graph_tests;
 pub mod images;
 pub mod links;
 pub mod meta;
@@ -281,27 +284,42 @@ pub fn stored_links(conn: &Connection, source: &str) -> Result<Vec<Link>, DbErro
         "SELECT start_byte, end_byte, kind, embed, target, heading, block FROM links \
          WHERE source = ?1 ORDER BY start_byte",
     )?;
-    let rows = statement.query_map([source], |row| {
-        let start: i64 = row.get(0)?;
-        let end: i64 = row.get(1)?;
-        let kind: String = row.get(2)?;
-        let heading: Option<String> = row.get(5)?;
-        let block: Option<String> = row.get(6)?;
-        Ok(Link {
-            range: usize::try_from(start).unwrap_or(0)..usize::try_from(end).unwrap_or(0),
-            kind: if kind == "wiki" {
-                LinkKind::Wiki
-            } else {
-                LinkKind::Markdown
-            },
-            embed: row.get(3)?,
-            target: row.get(4)?,
-            anchor: heading
-                .map(Anchor::Heading)
-                .or_else(|| block.map(Anchor::Block)),
-        })
-    })?;
+    let rows = statement.query_map([source], |row| link_from(row, 0))?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Every stored link with the note it is written in, by note and then text order
+/// (M5-001: the graph reads them all at once).
+pub fn all_stored_links(conn: &Connection) -> Result<Vec<(String, Link)>, DbError> {
+    let mut statement = conn.prepare(
+        "SELECT source, start_byte, end_byte, kind, embed, target, heading, block FROM links \
+         ORDER BY source, start_byte",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, link_from(row, 1)?)))?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// A link from the columns `start_byte, end_byte, kind, embed, target, heading,
+/// block`, the first of them at `first`.
+fn link_from(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Link> {
+    let start: i64 = row.get(first)?;
+    let end: i64 = row.get(first + 1)?;
+    let kind: String = row.get(first + 2)?;
+    let heading: Option<String> = row.get(first + 5)?;
+    let block: Option<String> = row.get(first + 6)?;
+    Ok(Link {
+        range: usize::try_from(start).unwrap_or(0)..usize::try_from(end).unwrap_or(0),
+        kind: if kind == "wiki" {
+            LinkKind::Wiki
+        } else {
+            LinkKind::Markdown
+        },
+        embed: row.get(first + 3)?,
+        target: row.get(first + 4)?,
+        anchor: heading
+            .map(Anchor::Heading)
+            .or_else(|| block.map(Anchor::Block)),
+    })
 }
 
 fn read(conn: &Connection) -> Result<Vec<IndexedNote>, DbError> {

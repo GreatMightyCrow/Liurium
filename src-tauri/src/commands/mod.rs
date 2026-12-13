@@ -10,6 +10,7 @@ pub mod data;
 pub mod diagrams;
 pub mod editor;
 mod error;
+pub mod graph;
 pub mod images;
 pub mod links;
 pub mod notes;

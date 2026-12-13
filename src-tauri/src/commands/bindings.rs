@@ -27,6 +27,7 @@ use super::settings::SettingsView;
 use super::task_export::TaskExport;
 use super::{AppInfo, CommandError, DataStatus};
 use crate::domain::dashboard::{DashboardLayout, DashboardLayoutView, WidgetPlace};
+use crate::domain::notes::graph::{GraphEdge, GraphNode, NoteGraph};
 use crate::domain::notes::properties::{Edit, Value};
 use crate::domain::projects::{
     PropertyKind,
@@ -95,6 +96,9 @@ fn typescript_bindings_match_the_rust_types() {
         output::<ImageSource>(&config),
         output::<NoteTag>(&config),
         output::<TagNotes>(&config),
+        output::<NoteGraph>(&config),
+        output::<GraphNode>(&config),
+        output::<GraphEdge>(&config),
         output::<NoteProperties>(&config),
         output::<PropertyField>(&config),
         output::<PropertyKindChoice>(&config),

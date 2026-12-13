@@ -39,6 +39,7 @@
     "allow-note-links",
     "allow-backlinks",
     "allow-project-tags",
+    "allow-note-graph",
     "allow-edit-property",
     "allow-property-kinds",
     "allow-set-property-kind",

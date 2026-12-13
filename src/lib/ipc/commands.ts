@@ -20,6 +20,7 @@ import type { TaskFields } from "./bindings/TaskFields";
 import type { PropertyKindChoice } from "./bindings/PropertyKindChoice";
 import type { Value as PropertyValue } from "./bindings/PropertyValue";
 import type { TagNotes } from "./bindings/TagNotes";
+import type { NoteGraph } from "./bindings/NoteGraph";
 import type { NotesView } from "./bindings/NotesView";
 import type { CloseChoice } from "./bindings/CloseChoice";
 import type { CloseOutcome } from "./bindings/CloseOutcome";
@@ -73,6 +74,9 @@ export type { FrameStyle } from "./bindings/FrameStyle";
 export type { Mode } from "./bindings/Mode";
 export type { BacklinkLine } from "./bindings/BacklinkLine";
 export type { BacklinkSource } from "./bindings/BacklinkSource";
+export type { GraphEdge } from "./bindings/GraphEdge";
+export type { GraphNode } from "./bindings/GraphNode";
+export type { NoteGraph } from "./bindings/NoteGraph";
 export type { NoteHit } from "./bindings/NoteHit";
 export type { ProjectHit } from "./bindings/ProjectHit";
 export type { SearchExcerpt } from "./bindings/SearchExcerpt";
@@ -409,6 +413,11 @@ export function setPropertyKind(
 /** Every tag of the open project with the notes that carry it. */
 export function projectTags(): Promise<TagNotes[]> {
   return call("project_tags");
+}
+
+/** The open project's notes, missing notes, tags and linked tasks as a graph. */
+export function noteGraph(): Promise<NoteGraph> {
+  return call("note_graph");
 }
 
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {

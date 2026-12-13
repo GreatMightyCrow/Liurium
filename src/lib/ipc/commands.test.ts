@@ -13,6 +13,7 @@ import {
   moveColumn,
   moveEntry,
   moveTask,
+  noteGraph,
   noteLinks,
   openAppDataFolder,
   openExternalLink,
@@ -187,6 +188,21 @@ test("projectTags asks for the open project's tags", async () => {
   await projectTags();
 
   expect(invokeMock).toHaveBeenCalledWith("project_tags", undefined);
+});
+
+test("noteGraph asks for the open project's graph and passes it on", async () => {
+  const graph = {
+    nodes: [{ kind: "note", path: "Home.md" }],
+    edges: [],
+    truncated: false,
+    ambiguousLinks: 0,
+    tasksUnreadable: false,
+  };
+  invokeMock.mockResolvedValue(graph);
+
+  await expect(noteGraph()).resolves.toEqual(graph);
+
+  expect(invokeMock).toHaveBeenCalledWith("note_graph", undefined);
 });
 
 test("search sends the query as it is", async () => {

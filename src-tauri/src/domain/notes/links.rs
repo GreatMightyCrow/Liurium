@@ -536,6 +536,11 @@ impl NoteSet {
         set
     }
 
+    /// Every note's path, in the order they were given.
+    pub fn paths(&self) -> &[String] {
+        &self.paths
+    }
+
     /// Front matter aliases count like a second name (M3-007, owner decision).
     pub fn with_aliases(
         paths: impl IntoIterator<Item = String>,
