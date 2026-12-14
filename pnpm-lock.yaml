@@ -199,6 +199,12 @@ importers:
       '@tauri-apps/api':
         specifier: ^2
         version: 2.12.4
+      d3-force:
+        specifier: 3.0.1
+        version: 3.0.1
+      d3-quadtree:
+        specifier: 3.0.2
+        version: 3.0.2
       katex:
         specifier: 0.19.1
         version: 0.19.1
@@ -233,6 +239,12 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/d3-force':
+        specifier: 3.0.10
+        version: 3.0.10
+      '@types/d3-quadtree':
+        specifier: 3.0.6
+        version: 3.0.6
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2

@@ -130,6 +130,23 @@
   }
 
   /* The properties box and the note's text scroll as one (M3-015). */
+  /* The note and, when shown, the local graph's column beside it (M5-002). Too
+     narrow for both, the column wraps below the note. */
+  .body {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    min-height: 0;
+  }
+
+  .main {
+    display: flex;
+    flex: 1 1 var(--size-path-min);
+    flex-direction: column;
+    min-width: 0;
+    max-height: 100%;
+  }
+
   .scroll {
     display: flex;
     flex: 1;

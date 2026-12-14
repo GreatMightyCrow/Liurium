@@ -1,0 +1,23 @@
+@layer components {
+  .mark {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .filled {
+    fill: currentcolor;
+  }
+
+  .line,
+  .dashed {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+  }
+
+  .dashed {
+    stroke-dasharray: 2.5 2;
+  }
+}

@@ -5,6 +5,7 @@ import {
   ListChecks,
   Search,
   Settings,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 
@@ -52,6 +53,13 @@ export const areas: readonly Area[] = [
     label: "Tasks",
     icon: ListChecks,
     summary: "This page will show the Kanban board of the open project.",
+    placement: "main",
+  },
+  {
+    path: "/graph",
+    label: "Graph",
+    icon: Waypoints,
+    summary: "How the open project's notes, tags and tasks link.",
     placement: "main",
   },
   {

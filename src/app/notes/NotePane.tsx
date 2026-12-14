@@ -1,4 +1,4 @@
-import { CodeXml, Eye } from "lucide-react";
+import { CodeXml, Eye, Waypoints } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -25,6 +25,7 @@ import {
 import { type CommandError, CommandFailure } from "../../lib/ipc/errors";
 import { RadioGroup } from "../../ui/RadioGroup";
 import { Backlinks } from "./Backlinks";
+import { LocalGraph } from "./LocalGraph";
 import {
   anchorIndex,
   inEditor,
@@ -165,6 +166,11 @@ export function NotePane({
   useEffect(() => {
     editor.current?.setLivePreview(!sourceView);
   }, [sourceView]);
+  /** The local graph beside the note (M5-002), off until chosen, remembered. */
+  const [localShown, setLocalShown] = useLayoutChoice(
+    "liurium.notes.localGraph",
+    false,
+  );
   const [question, setQuestion] = useState<LinkQuestion | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const suggestions = useRef<Suggestion[]>([]);
@@ -442,6 +448,14 @@ export function NotePane({
               {saveStatusText[state.save]}
             </p>
             <IconButton
+              label={localShown ? "Hide local graph" : "Show local graph"}
+              icon={Waypoints}
+              size="sm"
+              onClick={() => {
+                setLocalShown(!localShown);
+              }}
+            />
+            <IconButton
               label={sourceView ? "Show live preview" : "Show source"}
               icon={sourceView ? Eye : CodeXml}
               size="sm"
@@ -491,72 +505,86 @@ export function NotePane({
               onUnify={unify}
             />
           )}
-          <div className={styles.scroll}>
-            {boxShown && (
-              <PropertiesBox
-                properties={boxFields}
-                kinds={kinds}
-                readOnly={state.note.readOnly !== null}
-                error={propertyError}
-                onEdit={editBox}
-                onKind={chooseKind}
-                onTag={onTag}
-                onEditAsText={() => {
-                  showBlockAsText(true);
+          <div className={styles.body}>
+            <div className={styles.main}>
+              <div className={styles.scroll}>
+                {boxShown && (
+                  <PropertiesBox
+                    properties={boxFields}
+                    kinds={kinds}
+                    readOnly={state.note.readOnly !== null}
+                    error={propertyError}
+                    onEdit={editBox}
+                    onKind={chooseKind}
+                    onTag={onTag}
+                    onEditAsText={() => {
+                      showBlockAsText(true);
+                    }}
+                  />
+                )}
+                {blockAsText && boxFields !== null && (
+                  <div className={styles.asText}>
+                    <p className={styles.asTextNote}>
+                      The properties show as text in the note.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        showBlockAsText(false);
+                      }}
+                    >
+                      Show as properties
+                    </Button>
+                  </div>
+                )}
+                {properties?.state === "asText" && (
+                  <div className={styles.asText} role="status">
+                    <p className={styles.asTextNote}>
+                      This front matter cannot show as properties. It uses YAML
+                      that Liurium cannot change safely, so it stays as text.
+                    </p>
+                  </div>
+                )}
+                <EditorHost
+                  key={`${state.note.path}:${String(state.version)}`}
+                  note={state.note}
+                  label={name}
+                  livePreview={!sourceView}
+                  onChange={edited}
+                  onSave={() => {
+                    void save();
+                  }}
+                  onFollow={follow}
+                  suggestions={() => suggestions.current}
+                  onReady={ready}
+                />
+              </div>
+              <Backlinks
+                path={state.note.path}
+                refresh={outside}
+                onOpenAt={(source, offset) => {
+                  pendingAnchor = {
+                    path: source,
+                    heading: null,
+                    block: null,
+                    offset,
+                  };
+                  onOpen(source);
+                }}
+              />
+            </div>
+            {localShown && (
+              <LocalGraph
+                path={state.note.path}
+                refresh={outside}
+                onOpen={onOpen}
+                onHide={() => {
+                  setLocalShown(false);
                 }}
               />
             )}
-            {blockAsText && boxFields !== null && (
-              <div className={styles.asText}>
-                <p className={styles.asTextNote}>
-                  The properties show as text in the note.
-                </p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    showBlockAsText(false);
-                  }}
-                >
-                  Show as properties
-                </Button>
-              </div>
-            )}
-            {properties?.state === "asText" && (
-              <div className={styles.asText} role="status">
-                <p className={styles.asTextNote}>
-                  This front matter cannot show as properties. It uses YAML that
-                  Liurium cannot change safely, so it stays as text.
-                </p>
-              </div>
-            )}
-            <EditorHost
-              key={`${state.note.path}:${String(state.version)}`}
-              note={state.note}
-              label={name}
-              livePreview={!sourceView}
-              onChange={edited}
-              onSave={() => {
-                void save();
-              }}
-              onFollow={follow}
-              suggestions={() => suggestions.current}
-              onReady={ready}
-            />
           </div>
-          <Backlinks
-            path={state.note.path}
-            refresh={outside}
-            onOpenAt={(source, offset) => {
-              pendingAnchor = {
-                path: source,
-                heading: null,
-                block: null,
-                offset,
-              };
-              onOpen(source);
-            }}
-          />
         </>
       )}
       {question?.kind === "ambiguous" && (

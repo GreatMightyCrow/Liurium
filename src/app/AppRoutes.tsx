@@ -2,6 +2,7 @@ import { type ComponentType, lazy, Suspense } from "react";
 import { Redirect, Route, Switch, useLocation } from "wouter";
 import { areas } from "./areas";
 import { DashboardPage } from "./DashboardPage";
+import { GraphPage } from "./GraphPage";
 import { NotesPage } from "./NotesPage";
 import { PageErrorBoundary } from "./PageErrorBoundary";
 import { PlaceholderPage } from "./PlaceholderPage";
@@ -18,6 +19,7 @@ const pages: Partial<Record<string, ComponentType>> = {
   "/notes": NotesPage,
   "/search": SearchRoute,
   "/tasks": TasksPage,
+  "/graph": GraphPage,
   "/settings": SettingsPage,
 };
 

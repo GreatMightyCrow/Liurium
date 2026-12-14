@@ -1,0 +1,70 @@
+@layer components {
+  /* A column beside the note; under it when the window is too narrow. */
+  .column {
+    display: flex;
+    flex: 0 0 var(--size-local-graph);
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3);
+    overflow: auto;
+    border-inline-start: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .top {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .title {
+    margin: 0 auto 0 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .depth {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .choice[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-accent-muted);
+  }
+
+  .choice[aria-pressed="false"] {
+    color: var(--color-text-secondary);
+  }
+
+  .drawing {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+
+  .quiet {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+  }
+
+  /* Read out, not shown. */
+  .hidden {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (forced-colors: active) {
+    .choice[aria-pressed="true"] {
+      border-color: Highlight;
+      outline: var(--border-width-mark) solid Highlight;
+      outline-offset: calc(-1 * var(--border-width-mark));
+    }
+  }
+}

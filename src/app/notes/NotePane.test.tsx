@@ -48,7 +48,31 @@ vi.mock("../../lib/ipc/commands", () => ({
   propertyKinds: vi.fn(),
   setPropertyKind: vi.fn(),
   backlinksOf: vi.fn(() => Promise.resolve([])),
+  noteGraph: vi.fn(() =>
+    Promise.resolve({
+      nodes: [
+        { kind: "note", path: "Ideas/Plan.md" },
+        { kind: "note", path: "Unique.md" },
+      ],
+      edges: [{ from: 0, to: 1, count: 1 }],
+      truncated: false,
+      ambiguousLinks: 0,
+      tasksUnreadable: false,
+    }),
+  ),
 }));
+// jsdom has no workers: the local graph is laid out at once.
+vi.mock("../graph/layoutClient", async () => {
+  const { runLayout } = await import("../graph/layout");
+  class LayoutCancelled extends Error {}
+  return {
+    LayoutCancelled,
+    layoutInWorker: (request: Parameters<typeof runLayout>[0]) => ({
+      result: Promise.resolve(runLayout(request)),
+      cancel: () => {},
+    }),
+  };
+});
 
 // CodeMirror itself runs in the end-to-end tests (real WebView2, real CSP); here a
 // stand-in records what the pane hands it.
@@ -186,6 +210,35 @@ test("the note opens with its name, folder, text, and line breaks", async () => 
     readOnly: false,
     label: "Plan.md",
   });
+});
+
+test("the local graph shows beside the note when chosen, without starting the editor over", async () => {
+  render(pane("Ideas/Plan.md"));
+  await noteOpened();
+  expect(
+    screen.queryByRole("complementary", { name: "Local graph" }),
+  ).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Show local graph" }));
+
+  const column = await screen.findByRole("complementary", {
+    name: "Local graph",
+  });
+  expect(
+    await within(column).findByText(
+      "1 linked. Click or press Enter to open a note.",
+    ),
+  ).toBeDefined();
+  expect(window.localStorage.getItem("liurium.notes.localGraph")).toBe("true");
+  expect(createNoteEditor).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide local graph" }));
+  expect(
+    screen.queryByRole("complementary", { name: "Local graph" }),
+  ).toBeNull();
+  expect(window.localStorage.getItem("liurium.notes.localGraph")).toBe("false");
+  expect(createNoteEditor).toHaveBeenCalledTimes(1);
+  window.localStorage.removeItem("liurium.notes.localGraph");
 });
 
 test("typing sends a draft soon and saves a second after the last change", async () => {
