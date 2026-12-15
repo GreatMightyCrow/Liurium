@@ -74,3 +74,43 @@ export function MenuCheckboxItem({
 export function MenuSeparator() {
   return <Separator className={styles.separator} />;
 }
+
+interface MenuRadioGroupProps<T> {
+  /** Accessible name of the group. */
+  label: string;
+  value: T;
+  choices: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}
+
+/** One choice of several, with the chosen one ticked. Closes when chosen. */
+export function MenuRadioGroup<T extends string>({
+  label,
+  value,
+  choices,
+  onChange,
+}: MenuRadioGroupProps<T>) {
+  return (
+    <BaseMenu.RadioGroup
+      aria-label={label}
+      value={value}
+      onValueChange={(next: T) => {
+        onChange(next);
+      }}
+    >
+      {choices.map(([choice, name]) => (
+        <BaseMenu.RadioItem
+          key={choice}
+          className={styles.item}
+          value={choice}
+          closeOnClick
+        >
+          <BaseMenu.RadioItemIndicator className={styles.check} keepMounted>
+            <Check className={styles.checkMark} strokeWidth={1.5} aria-hidden />
+          </BaseMenu.RadioItemIndicator>
+          <span className={styles.label}>{name}</span>
+        </BaseMenu.RadioItem>
+      ))}
+    </BaseMenu.RadioGroup>
+  );
+}

@@ -28,6 +28,7 @@ import {
 } from "../../lib/ipc/commands";
 import { Button } from "../../ui/Button";
 import { MenuItem, MenuSeparator } from "../../ui/Menu";
+import { useShowInGraph } from "../graph/useShowInGraph";
 import { flushOpenNote } from "./useOpenNote";
 import menuStyles from "../../ui/Menu.module.css";
 import styles from "./NoteTree.module.css";
@@ -127,6 +128,8 @@ export function NoteTree({
     openPath === null ? "" : parentOf(openPath),
   );
 
+  const showInGraph = useShowInGraph();
+
   const toggle = (path: string, open?: boolean) => {
     const opens = open ?? !expanded.has(path);
     if (only !== null) {
@@ -212,6 +215,18 @@ export function NoteTree({
               }}
             >
               New folder here…
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        {target.kind === "note" && (
+          <>
+            <MenuItem
+              onSelect={() => {
+                showInGraph(target.path);
+              }}
+            >
+              Show in Graph
             </MenuItem>
             <MenuSeparator />
           </>

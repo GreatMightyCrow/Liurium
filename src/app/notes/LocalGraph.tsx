@@ -1,13 +1,11 @@
-import { Waypoints, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
-import { useLocation } from "wouter";
 import { type NoteGraph, noteGraph } from "../../lib/ipc/commands";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { GraphCanvas } from "../graph/GraphCanvas";
 import { neighbourhood, type ViewNode, viewGraph } from "../graph/model";
 import { kindNames } from "../graph/KindMark";
-import { requestGraphNode } from "../graph/graphRequest";
 import { useGraphLayout } from "../graph/useGraphLayout";
 import { useLayoutChoice } from "../layoutChoice";
 import styles from "./LocalGraph.module.css";
@@ -41,7 +39,6 @@ export function LocalGraph({
     false,
   );
   const [selected, setSelected] = useState<number | null>(0);
-  const [, navigate] = useLocation();
   const hintId = useId();
 
   useEffect(() => {
@@ -128,15 +125,6 @@ export function LocalGraph({
     <aside className={styles.column} aria-label="Local graph">
       <div className={styles.top}>
         <h3 className={styles.title}>Local graph</h3>
-        <IconButton
-          label="Show in Graph"
-          icon={Waypoints}
-          size="sm"
-          onClick={() => {
-            requestGraphNode(key);
-            navigate("/graph");
-          }}
-        />
         <IconButton
           label="Close local graph"
           icon={X}

@@ -139,9 +139,11 @@ test("the open project's graph is drawn, and the panel lists the selected node's
   expect(within(incoming).getByRole("button").textContent).toBe(
     "Water the seedsTask",
   );
-  expect(screen.getByRole("status").textContent).toBe(
-    "Plan, note. Links to 2, linked from 1.",
-  );
+  expect(
+    screen
+      .getByText("Plan, note. Links to 2, linked from 1.")
+      .getAttribute("role"),
+  ).toBe("status");
   expect(await axeViolations()).toEqual([]);
 });
 

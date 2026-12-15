@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { type NoteGraph, noteGraph } from "../../lib/ipc/commands";
 import { axeViolations } from "../../test/axe";
 import { fakeCanvas } from "../../test/canvas";
-import { takeGraphRequest } from "../graph/graphRequest";
 import { LocalGraph } from "./LocalGraph";
 
 vi.mock("../../lib/ipc/commands", () => ({ noteGraph: vi.fn() }));
@@ -179,14 +178,10 @@ test("the graph is asked for again when another note opens", async () => {
   expect(status()).toBe("Old");
 });
 
-test("the note can be shown on the Graph page, and the column hidden", async () => {
+test("the column can be hidden", async () => {
   const onHide = vi.fn();
-  const { memory } = show("Plan.md", { onHide });
+  show("Plan.md", { onHide });
   await screen.findByRole("application");
-
-  fireEvent.click(screen.getByRole("button", { name: "Show in Graph" }));
-  expect(memory.history).toContain("/graph");
-  expect(takeGraphRequest()).toBe("note:Plan.md");
 
   fireEvent.click(screen.getByRole("button", { name: "Close local graph" }));
   expect(onHide).toHaveBeenCalled();

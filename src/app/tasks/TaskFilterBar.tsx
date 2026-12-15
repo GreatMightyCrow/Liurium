@@ -1,8 +1,12 @@
-import { ChevronDown } from "lucide-react";
 import type { Ref } from "react";
 import type { TaskPriority } from "../../lib/ipc/commands";
-import { Button } from "../../ui/Button";
-import { Menu, MenuCheckboxItem, MenuItem } from "../../ui/Menu";
+import {
+  ClearFilters,
+  FilterBar,
+  FilterChoices,
+  FilterCount,
+  FilterText,
+} from "../FilterBar";
 import {
   type DueChoice,
   isFiltering,
@@ -25,65 +29,6 @@ const DUE: readonly (readonly [DueChoice, string])[] = [
   ["week", "This week"],
   ["none", "No date"],
 ];
-
-function toggled<T>(list: readonly T[], item: T, on: boolean): T[] {
-  return on ? [...list, item] : list.filter((one) => one !== item);
-}
-
-interface ChoicesProps<T> {
-  label: string;
-  choices: readonly (readonly [T, string])[];
-  chosen: readonly T[];
-  empty?: string;
-  onChange: (next: T[]) => void;
-}
-
-function Choices<T extends string>({
-  label,
-  choices,
-  chosen,
-  empty,
-  onChange,
-}: ChoicesProps<T>) {
-  const active = chosen.length > 0;
-  return (
-    <Menu
-      trigger={
-        <Button
-          variant="ghost"
-          size="sm"
-          className={styles.choice}
-          data-active={active ? "" : undefined}
-        >
-          {active ? `${label} (${String(chosen.length)})` : label}
-          <ChevronDown className={styles.mark} strokeWidth={1.5} aria-hidden />
-        </Button>
-      }
-    >
-      {choices.length === 0 && (
-        <MenuItem
-          disabled
-          onSelect={() => {
-            // Only says that there is nothing to choose.
-          }}
-        >
-          {empty}
-        </MenuItem>
-      )}
-      {choices.map(([value, name]) => (
-        <MenuCheckboxItem
-          key={value}
-          checked={chosen.includes(value)}
-          onCheckedChange={(on) => {
-            onChange(toggled(chosen, value, on));
-          }}
-        >
-          {name}
-        </MenuCheckboxItem>
-      ))}
-    </Menu>
-  );
-}
 
 interface TaskFilterBarProps {
   filter: TaskFilter;
@@ -120,29 +65,16 @@ export function TaskFilterBar({
 }: TaskFilterBarProps) {
   const filtering = isFiltering(filter);
   return (
-    <div className={styles.bar} role="search" aria-label="Filter tasks">
-      <input
-        ref={field}
-        className={styles.field}
-        type="search"
-        aria-label="Filter by text"
-        placeholder="Filter by text"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={MAX_FILTER_TEXT}
+    <FilterBar label="Filter tasks">
+      <FilterText
         value={filter.text}
-        onChange={(event) => {
-          onChange({ ...filter, text: event.target.value });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && filter.text !== "") {
-            event.preventDefault();
-            event.stopPropagation();
-            onChange({ ...filter, text: "" });
-          }
+        maxLength={MAX_FILTER_TEXT}
+        field={field}
+        onChange={(text) => {
+          onChange({ ...filter, text });
         }}
       />
-      <Choices
+      <FilterChoices
         label="Tags"
         choices={tags.map((tag) => [tag, `#${tag}`] as const)}
         chosen={filter.tags}
@@ -151,7 +83,7 @@ export function TaskFilterBar({
           onChange({ ...filter, tags: next });
         }}
       />
-      <Choices
+      <FilterChoices
         label="Priority"
         choices={PRIORITIES}
         chosen={filter.priorities}
@@ -159,7 +91,7 @@ export function TaskFilterBar({
           onChange({ ...filter, priorities: next });
         }}
       />
-      <Choices
+      <FilterChoices
         label="Due"
         choices={DUE}
         chosen={filter.due}
@@ -168,25 +100,21 @@ export function TaskFilterBar({
         }}
       />
       {filtering && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
+        <ClearFilters
+          onClear={() => {
             onChange(NO_FILTER);
           }}
-        >
-          Clear filters
-        </Button>
+        />
       )}
-      <p className={styles.count} role="status">
+      <FilterCount>
         {summary(filtering, shown, total)}
         {addedHidden && " The new task is hidden by the filters."}
-      </p>
+      </FilterCount>
       {searchFailed && (
         <p className={styles.problem} role="alert">
           Descriptions could not be searched. Only titles and tags are filtered.
         </p>
       )}
-    </div>
+    </FilterBar>
   );
 }

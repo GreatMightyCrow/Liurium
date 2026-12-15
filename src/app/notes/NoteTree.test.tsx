@@ -17,6 +17,7 @@ import {
   trashEntry,
 } from "../../lib/ipc/commands";
 import { CommandFailure } from "../../lib/ipc/errors";
+import { takeGraphRequest } from "../graph/graphRequest";
 import { NoteTree } from "./NoteTree";
 import {
   allFolders,
@@ -517,4 +518,25 @@ test("a folder dragged onto another folder moves with what is inside it", async 
   });
   expect(moveEntry).toHaveBeenCalledWith("Ideas", "Empty");
   expect(ideas.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("a note's menu leads to it in the graph; a folder's menu has no such entry", async () => {
+  const { history } = renderTree();
+  fireEvent.click(
+    within(tree()).getByRole("button", { name: "Actions for README.md" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "Show in Graph" }),
+  );
+
+  await waitFor(() => {
+    expect(history).toContain("/graph");
+  });
+  expect(takeGraphRequest()).toBe("note:README.md");
+
+  fireEvent.click(
+    within(tree()).getByRole("button", { name: "Actions for Ideas" }),
+  );
+  await screen.findByRole("menuitem", { name: "Rename…" });
+  expect(screen.queryByRole("menuitem", { name: "Show in Graph" })).toBeNull();
 });

@@ -125,6 +125,21 @@ export function inView(
   );
 }
 
+/** Whether any node's middle is inside the view. */
+export function anyInView(
+  camera: Camera,
+  positions: Float32Array,
+  width: number,
+  height: number,
+): boolean {
+  for (let at = 0; at + 1 < positions.length; at += 2) {
+    if (inView(camera, positions[at], positions[at + 1], width, height, 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type NodeTree = Quadtree<number>;
 
 export function nodeTree(positions: Float32Array, count: number): NodeTree {

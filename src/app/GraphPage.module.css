@@ -4,6 +4,7 @@
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     height: 100%;
+    container: graph-page / inline-size;
   }
 
   .content {
@@ -46,6 +47,21 @@
     font-size: var(--font-size-sm);
   }
 
+  .filters {
+    display: flex;
+    padding: var(--space-2) var(--space-5);
+    border-bottom: var(--border-width) solid var(--color-border);
+  }
+
+  /* Over the empty drawing, which stays so the view keeps its place. */
+  .nothing {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
   /* The drawing and the panel side by side. */
   .work {
     display: flex;
@@ -54,6 +70,7 @@
   }
 
   .stage {
+    container: graph-stage / size;
     position: relative;
     flex: 1 1 0;
     min-width: 0;
@@ -101,6 +118,21 @@
     display: inline-flex;
     gap: var(--space-1);
     align-items: center;
+  }
+
+  /* Small windows and 200 % zoom: the controls come first. The hint is still read
+     out for the drawing, and the shapes are on the header's buttons. */
+  @container graph-page (max-width: 40rem) {
+    .counts {
+      display: none;
+    }
+  }
+
+  @container graph-stage (max-width: 24rem) or (max-height: 20rem) {
+    .hint,
+    .legend {
+      display: none;
+    }
   }
 
   /* Read out, not shown. */

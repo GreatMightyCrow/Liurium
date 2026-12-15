@@ -146,19 +146,12 @@ export function neighbourLists(graph: ViewGraph): number[][] {
   return lists;
 }
 
-/**
- * The part of the graph within `depth` links of `center`, in either direction;
- * `center` comes first. Returns null when the key is not in the graph.
- */
-export function neighbourhood(
+/** The places within `depth` links of `center`, in either direction, nearest first. */
+export function within(
   graph: ViewGraph,
-  centerKey: string,
+  center: number,
   depth: number,
-): ViewGraph | null {
-  const center = graph.nodes.findIndex((node) => node.key === centerKey);
-  if (center < 0) {
-    return null;
-  }
+): number[] {
   const lists = neighbourLists(graph);
   const kept = [center];
   const seen = new Set(kept);
@@ -176,19 +169,48 @@ export function neighbourhood(
     kept.push(...next);
     frontier = next;
   }
-  const place = new Map(kept.map((index, at) => [index, at]));
-  const nodes = kept.map((index) => ({ ...graph.nodes[index], weight: 0 }));
+  return kept;
+}
+
+/** The nodes at `places`, in that order, and the edges between them. Nodes keep
+ *  their weight, so they keep their size. */
+export function keepNodes(
+  graph: ViewGraph,
+  places: readonly number[],
+): ViewGraph {
+  const at = new Map(places.map((place, index) => [place, index]));
   const edges: ViewEdge[] = [];
   for (const edge of graph.edges) {
-    const from = place.get(edge.from);
-    const to = place.get(edge.to);
+    const from = at.get(edge.from);
+    const to = at.get(edge.to);
     if (from !== undefined && to !== undefined) {
       edges.push({ from, to, count: edge.count });
-      nodes[from].weight += edge.count;
-      nodes[to].weight += edge.count;
     }
   }
-  return { nodes, edges };
+  return { nodes: places.map((place) => graph.nodes[place]), edges };
+}
+
+/**
+ * The part of the graph within `depth` links of `center`, in either direction;
+ * `center` comes first. Nodes weigh what they weigh in this part alone. Returns
+ * null when the key is not in the graph.
+ */
+export function neighbourhood(
+  graph: ViewGraph,
+  centerKey: string,
+  depth: number,
+): ViewGraph | null {
+  const center = graph.nodes.findIndex((node) => node.key === centerKey);
+  if (center < 0) {
+    return null;
+  }
+  const part = keepNodes(graph, within(graph, center, depth));
+  const nodes = part.nodes.map((node) => ({ ...node, weight: 0 }));
+  for (const edge of part.edges) {
+    nodes[edge.from].weight += edge.count;
+    nodes[edge.to].weight += edge.count;
+  }
+  return { nodes, edges: part.edges };
 }
 
 /** Counts by kind, for the page's header. */

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  anyInView,
   bounds,
   centerOn,
   fitCamera,
@@ -68,6 +69,16 @@ test("centering puts the point in the middle; the view test sees it", () => {
   expect(camera).toEqual({ x: 100, y: 50, k: 2 });
   expect(inView(camera, 50, 50, 400, 300, 24)).toBe(true);
   expect(inView(camera, 500, 50, 400, 300, 24)).toBe(false);
+});
+
+test("a view that shows no node at all is told apart from one that shows some", () => {
+  const camera = { x: 0, y: 0, k: 1 };
+  const far = new Float32Array([-50, 10, 900, 900]);
+
+  expect(anyInView(camera, far, 800, 600)).toBe(false);
+  expect(
+    anyInView(camera, new Float32Array([...far, 400, 300]), 800, 600),
+  ).toBe(true);
 });
 
 test("the node under the pointer is found, and empty space finds none", () => {

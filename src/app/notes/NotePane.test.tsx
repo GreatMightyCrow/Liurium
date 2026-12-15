@@ -8,6 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Router } from "wouter";
+import { memoryLocation } from "wouter/memory-location";
 import {
   closeNote,
   reconcileNote,
@@ -26,6 +28,7 @@ import {
   updateNote,
 } from "../../lib/ipc/commands";
 import { CommandFailure } from "../../lib/ipc/errors";
+import { takeGraphRequest } from "../graph/graphRequest";
 import { createNoteEditor, type NoteEditorOptions } from "./noteEditor";
 import { NotePane } from "./NotePane";
 import {
@@ -1302,4 +1305,38 @@ test("a search result's place is shown once, also when it is the same note", asy
   rerender(shown({ offset: 10 }));
   expect(fakeEditor.goTo).toHaveBeenCalledTimes(2);
   expect(onRevealed).toHaveBeenCalledTimes(2);
+});
+
+test("Show in Graph saves what was typed first, then leads to the note in the graph", async () => {
+  let saved: (answer: "saved") => void = () => {};
+  updateNoteMock.mockReturnValue(
+    new Promise((resolve) => {
+      saved = resolve;
+    }),
+  );
+  const { hook, history } = memoryLocation({ path: "/notes", record: true });
+  render(<Router hook={hook}>{pane("Ideas/Plan.md")}</Router>);
+  await noteOpened();
+  act(() => {
+    editor().onChange("[[Unique]]");
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Show in Graph" }));
+  await waitFor(() => {
+    expect(updateNoteMock).toHaveBeenCalledWith(
+      "Ideas/Plan.md",
+      "[[Unique]]",
+      true,
+      0,
+    );
+  });
+  expect(history).not.toContain("/graph");
+
+  act(() => {
+    saved("saved");
+  });
+  await waitFor(() => {
+    expect(history).toContain("/graph");
+  });
+  expect(takeGraphRequest()).toBe("note:Ideas/Plan.md");
 });

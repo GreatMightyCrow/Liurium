@@ -8,11 +8,16 @@ import styles from "./GraphPanel.module.css";
 interface GraphPanelProps {
   graph: ViewGraph;
   selected: number | null;
+  /** Links of the selected node that lead to nodes the filters hide. */
+  hiddenLinks: number;
   onSelect: (index: number) => void;
   onOpen: (index: number) => void;
   onCenter: (index: number) => void;
   onHide: () => void;
 }
+
+export const hiddenText = (count: number) =>
+  `${String(count)} more ${count === 1 ? "link is" : "links are"} hidden by the filters.`;
 
 // The side panel of the Graph page (owner decision Q2: G2, collapsible). It
 // shows the selected node and its links as lists, which is also the drawing's
@@ -20,6 +25,7 @@ interface GraphPanelProps {
 export function GraphPanel({
   graph,
   selected,
+  hiddenLinks,
   onSelect,
   onOpen,
   onCenter,
@@ -102,6 +108,9 @@ export function GraphPanel({
             indexes={links.in}
             onSelect={onSelect}
           />
+          {hiddenLinks > 0 && (
+            <p className={styles.quiet}>{hiddenText(hiddenLinks)}</p>
+          )}
         </>
       )}
     </aside>

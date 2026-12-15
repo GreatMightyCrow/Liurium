@@ -85,7 +85,7 @@ test("the Graph page lays the notes out in its worker, draws them, and opens a n
   ).toBe(styles);
 });
 
-test("the local graph shows beside a note and leads to the Graph page", async ({
+test("the local graph shows beside a note, and the note's header leads to the Graph page", async ({
   app,
 }) => {
   const page = await app.launch({ pick: garden(app) });
@@ -105,11 +105,50 @@ test("the local graph shows beside a note and leads to the Graph page", async ({
   await expect(column).toContainText("2 linked.");
   await expect.poll(() => inkedPixels(page)).toBeGreaterThan(0);
 
-  await column.getByRole("button", { name: "Show in Graph" }).click();
+  await page.getByRole("button", { name: "Show in Graph" }).click();
   await expect(
     page
       .getByRole("complementary", { name: "Selected node" })
       .getByRole("heading", { level: 2, name: "Plan" }),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("filters narrow the graph, and a note shown from the tree clears those that hide it", async ({
+  app,
+}) => {
+  const page = await app.launch({ pick: garden(app) });
+  const errors = errorsOf(page);
+  await addProject(page);
+  await goTo(page, "Graph");
+  const bar = page.getByRole("search", { name: "Filter the graph" });
+  const count = bar.getByRole("status");
+
+  await bar.getByRole("button", { name: "With tag" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "#garden" }).click();
+  await page.keyboard.press("Escape");
+  await expect(count).toHaveText("2 of 4 nodes");
+
+  await page
+    .getByRole("application", { name: "Graph of 3 notes" })
+    .press("ArrowRight");
+  await bar.getByRole("button", { name: "Clear filters" }).click();
+  await bar.getByRole("button", { name: "Nearby" }).click();
+  await page.getByRole("menuitemradio", { name: "1 link away" }).click();
+  await expect(count).toHaveText("3 of 4 nodes, within 1 link of Plan");
+
+  await goTo(page, "Notes");
+  await page
+    .getByRole("navigation", { name: "Notes in this project" })
+    .getByRole("button", { name: "Actions for Old.md" })
+    .click();
+  await page.getByRole("menuitem", { name: "Show in Graph" }).click();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Selected node" })
+      .getByRole("heading", { level: 2, name: "Old" }),
+  ).toBeVisible();
+  await expect(count).toHaveText("");
+  await expect.poll(() => inkedPixels(page)).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

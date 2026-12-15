@@ -1,4 +1,4 @@
-import { CodeXml, Eye, Waypoints } from "lucide-react";
+import { CodeXml, Eye, LocateFixed, Waypoints } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -46,6 +46,7 @@ import {
   type Suggestion,
 } from "./noteEditor";
 import styles from "./NotePane.module.css";
+import { useShowInGraph } from "../graph/useShowInGraph";
 import { type SaveStatus, useOpenNote } from "./useOpenNote";
 
 const readOnlyText: Record<NoteReadOnly, string> = {
@@ -167,6 +168,7 @@ export function NotePane({
     editor.current?.setLivePreview(!sourceView);
   }, [sourceView]);
   /** The local graph beside the note (M5-002), off until chosen, remembered. */
+  const showInGraph = useShowInGraph();
   const [localShown, setLocalShown] = useLayoutChoice(
     "liurium.notes.localGraph",
     false,
@@ -447,6 +449,14 @@ export function NotePane({
             <p className={styles.status} data-status={state.save} role="status">
               {saveStatusText[state.save]}
             </p>
+            <IconButton
+              label="Show in Graph"
+              icon={LocateFixed}
+              size="sm"
+              onClick={() => {
+                showInGraph(path);
+              }}
+            />
             <IconButton
               label={localShown ? "Hide local graph" : "Show local graph"}
               icon={Waypoints}

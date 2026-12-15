@@ -13,6 +13,7 @@ import {
 import { type GraphColors, readColors } from "./colors";
 import { neighbourLists, type ViewGraph } from "./model";
 import {
+  anyInView,
   bounds,
   type Camera,
   centerOn,
@@ -39,6 +40,9 @@ interface GraphCanvasProps {
   graph: ViewGraph;
   /** Layout positions as pairs, one per node. */
   positions: Float32Array;
+  /** The whole layout when `graph` is a filtered part of it. The view is fitted
+   *  for a new layout, and stays where it is while only the part changes. */
+  layout?: Float32Array;
   selected: number | null;
   onSelect: (index: number | null) => void;
   /** Open the node (a note opens on the Notes page). */
@@ -72,6 +76,7 @@ const CLICK_SLOP = 4;
 export function GraphCanvas({
   graph,
   positions,
+  layout = positions,
   selected,
   onSelect,
   onOpen,
@@ -358,32 +363,54 @@ export function GraphCanvas({
     center,
   ]);
 
-  // A new layout shows whole.
+  // A new layout shows whole. While filtering, nodes keep their places, so the
+  // view moves only when it would show none of those that are left.
+  const fittedFor = useRef<Float32Array | null>(null);
   useEffect(() => {
-    textWidths.current.clear();
-    fit();
-  }, [positions, fit]);
+    hover.current = null;
+    if (fittedFor.current !== layout) {
+      fittedFor.current = layout;
+      textWidths.current.clear();
+      fit();
+      return;
+    }
+    const { width, height } = size.current;
+    if (
+      positions.length > 0 &&
+      !anyInView(camera.current, positions, width, height)
+    ) {
+      fit();
+    } else {
+      // A resize must not fit the view to what is left either: the filter row
+      // itself may take a second line and make the drawing smaller.
+      fitted.current = false;
+      schedule();
+    }
+  }, [positions, layout, fit, schedule]);
 
-  // The selected node stays in view, also when chosen from a list.
+  // The selected node stays in view, also when chosen from a list. Goes by the
+  // node, not by its place, which changes while filtering.
+  const selectedKey = selected === null ? null : graph.nodes[selected].key;
   useEffect(() => {
     const { width, height } = size.current;
-    const p = scene.current.positions;
+    const { positions: p, selected: chosen } = scene.current;
     if (
-      selected !== null &&
+      selectedKey !== null &&
+      chosen !== null &&
       width > 0 &&
       !inView(
         camera.current,
-        p[2 * selected],
-        p[2 * selected + 1],
+        p[2 * chosen],
+        p[2 * chosen + 1],
         width,
         height,
         24,
       )
     ) {
-      center(selected);
+      center(chosen);
     }
     schedule();
-  }, [selected, center, schedule]);
+  }, [selectedKey, center, schedule]);
 
   // Size in device pixels, kept in step with the element.
   useEffect(() => {
