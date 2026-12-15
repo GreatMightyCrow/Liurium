@@ -270,6 +270,36 @@ fn tags_in_code_comments_front_matter_and_escapes_do_not_count() {
 }
 
 #[test]
+fn the_text_of_a_link_or_image_holds_no_tag() {
+    for text in [
+        "[[#Heading]]",
+        "[[#^block]]",
+        "![[#Heading]]",
+        "[[Plan#Next]]",
+        "[[Plan|#label]]",
+        "[[Plan|see #label]]",
+        "| a |\n|---|\n| [[Plan\\|#label]] |\n",
+        "[see #idea](Plan.md)",
+        "[**#idea**](Plan.md)",
+        "[#idea](#next)",
+        "[see #idea](https://example.org)",
+        "[#idea][ref]\n\n[ref]: Plan.md\n",
+        "![#idea](picture.png)",
+        "[![#idea](picture.png) #more](Plan.md)",
+    ] {
+        assert!(tags(text).is_empty(), "{text}: {:?}", tags(text));
+    }
+}
+
+#[test]
+fn tags_next_to_links_still_count() {
+    assert_eq!(
+        tags("#a [[#Top]] #b ![x](y.png) #c [d](e.md)#f (#g) [#h]\n\n# [[Plan]] #i\n"),
+        ["a", "b", "c", "f", "g", "h", "i"]
+    );
+}
+
+#[test]
 fn a_tag_range_covers_the_hash_and_the_tag() {
     let text = "ä #Plan next";
     let found = scan(text).tags;

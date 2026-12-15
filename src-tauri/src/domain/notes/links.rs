@@ -138,7 +138,7 @@ pub fn valid_tag(tag: &str) -> bool {
         && tag.chars().any(|c| !c.is_ascii_digit() && c != '/')
 }
 
-/// Tags in one piece of plain text that starts at `offset` in the note.
+/// Tags in one piece of plain text outside links that starts at `offset` in the note.
 fn tags_in(piece: &str, offset: usize, before: Option<char>, tags: &mut Vec<InlineTag>) {
     // The character before the piece in the file: a backslash there escaped the `#`.
     let mut previous: Option<char> = before;
@@ -191,7 +191,8 @@ pub fn scan(text: &str) -> Scan {
     let mut image_text: Option<String> = None;
     let mut code: Vec<Range<usize>> = Vec::new();
     let mut in_code_block = false;
-    // Inside a link or image a bare address is that link's text, not a link of its own.
+    // Inside a link or image a bare address or a `#` is that link's text, not a link
+    // or a tag of its own.
     let mut in_link = 0_usize;
     // The visible text of the external link being read.
     let mut visible: Option<String> = None;
@@ -250,8 +251,10 @@ pub fn scan(text: &str) -> Scan {
             // entities come as their own pieces, so `\#x` is no tag.
             Event::Text(piece) if !in_code_block && text.get(range.clone()) == Some(&*piece) => {
                 let before = text[..range.start].chars().next_back();
-                tags_in(&piece, range.start, before, &mut tags);
+                // The text of a link or an image holds no tag: `[[#Heading]]` is a
+                // place in this note (M5-010).
                 if in_link == 0 {
+                    tags_in(&piece, range.start, before, &mut tags);
                     let mut from = bare_until.saturating_sub(range.start);
                     while from < piece.len()
                         && let Some(at) = bare_address_start(&piece, from, before)

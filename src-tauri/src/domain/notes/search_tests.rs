@@ -52,6 +52,44 @@ impl Fixture {
     }
 }
 
+/// Version 4 took the tags from link texts too (M5-010).
+#[test]
+fn an_older_cache_reads_every_note_again_and_loses_wrong_tags() {
+    let f = Fixture::new();
+    f.file("Plan.md", "# Top\n\n[[#Top]] with a zebra #real\n");
+    f.file("Other.md", "nothing\n");
+    f.refresh();
+    {
+        let cache = open_cache(&f.app(), ID).expect("cache");
+        cache
+            .connection
+            .execute_batch(
+                "INSERT INTO tags (source, tag, start_byte) VALUES ('Plan.md', 'Top', 9); \
+                 PRAGMA user_version = 4;",
+            )
+            .expect("as version 4 left it");
+    }
+    // Read first from now on, so the other notes get new row ids: rows left in the
+    // search index would belong to the wrong note.
+    f.file("A.md", "new\n");
+
+    let index = f.refresh();
+
+    assert!(!index.rebuilt, "the same file, brought up to date");
+    assert_eq!((index.changes.added, index.changes.parsed), (3, 3));
+    let cache = open_cache(&f.app(), ID).expect("cache");
+    assert_eq!(
+        super::backlinks::project_tags(&cache.connection).expect("tags"),
+        [("real".to_owned(), vec!["Plan.md".to_owned()])]
+    );
+    assert_eq!(f.found("zebra"), ["Plan.md"]);
+    let rows: i64 = cache
+        .connection
+        .query_row("SELECT count(*) FROM search", [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(rows, 3);
+}
+
 #[test]
 fn each_part_of_a_note_is_found() {
     let f = Fixture::new();

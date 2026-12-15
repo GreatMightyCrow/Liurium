@@ -616,7 +616,7 @@ fn a_version_1_cache_gains_links_and_forgets_its_notes_for_one_full_read() {
     let cache = open_cache(dir.path(), CACHE_PROJECT).expect("cache");
 
     assert!(!cache.fresh);
-    assert_eq!(number(&cache.connection, "user_version"), 4);
+    assert_eq!(number(&cache.connection, "user_version"), 5);
     assert_eq!(tables(&cache.connection), CURRENT_CACHE_TABLES);
     assert!(cache_paths(&cache.connection).is_empty());
     assert!(backups(&path).is_empty());
@@ -648,7 +648,7 @@ fn a_version_3_cache_gains_search_and_reads_every_note_again() {
 
     let cache = open_cache(dir.path(), CACHE_PROJECT).expect("cache");
 
-    assert_eq!(number(&cache.connection, "user_version"), 4);
+    assert_eq!(number(&cache.connection, "user_version"), 5);
     assert_eq!(tables(&cache.connection), CURRENT_CACHE_TABLES);
     assert!(cache_paths(&cache.connection).is_empty());
     let tags: i64 = cache
@@ -674,7 +674,7 @@ fn a_version_2_cache_gains_tags_and_aliases_and_reads_every_note_again() {
 
     let cache = open_cache(dir.path(), CACHE_PROJECT).expect("cache");
 
-    assert_eq!(number(&cache.connection, "user_version"), 4);
+    assert_eq!(number(&cache.connection, "user_version"), 5);
     assert!(cache_paths(&cache.connection).is_empty());
     let links: i64 = cache
         .connection
