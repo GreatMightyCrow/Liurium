@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 66] = [
+const REVIEWED_PERMISSIONS: [&str; 69] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -121,6 +121,11 @@ const REVIEWED_PERMISSIONS: [&str; 66] = [
     "allow-meeting-view",
     "allow-wait-meeting",
     "allow-allow-agents",
+    // The conversation with them (M5-014): reading posts and changes of the open project,
+    // which has to be named, writing a post as the user, and a wait of at most 30 seconds.
+    "allow-chat-room",
+    "allow-chat-write",
+    "allow-wait-agent-tasks",
 ];
 
 fn manifest_path(relative: &str) -> PathBuf {

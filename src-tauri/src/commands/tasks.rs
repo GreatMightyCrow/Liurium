@@ -49,8 +49,13 @@ impl Workspace {
         self.change_tasks(|project| project.create_task(column, fields))
     }
 
-    pub fn update_task(&self, task: &str, fields: TaskFields) -> Result<Board, CommandError> {
-        self.change_tasks(|project| project.update_task(task, fields))
+    pub fn update_task(
+        &self,
+        task: &str,
+        seen: i64,
+        fields: TaskFields,
+    ) -> Result<Board, CommandError> {
+        self.change_tasks(|project| project.update_task(task, seen, fields))
     }
 
     pub fn move_task(&self, task: &str, column: &str, index: u32) -> Result<Board, CommandError> {
@@ -129,11 +134,12 @@ pub async fn create_task(
 #[tauri::command]
 pub async fn update_task(
     task: String,
+    seen: i64,
     fields: TaskFields,
     workspace: State<'_, Workspace>,
 ) -> Result<Board, CommandError> {
     let workspace = workspace.inner().clone();
-    blocking(move || workspace.update_task(&task, fields)).await
+    blocking(move || workspace.update_task(&task, seen, fields)).await
 }
 
 #[tauri::command]

@@ -15,11 +15,11 @@ import {
   renameColumn,
   restoreTask,
   type Task,
-  type TaskFields,
   taskBoard,
   trashedTasks,
   trashTask,
   updateTask,
+  waitAgentTasks,
 } from "../lib/ipc/commands";
 import { type CommandError, CommandFailure } from "../lib/ipc/errors";
 import { Button } from "../ui/Button";
@@ -46,9 +46,10 @@ import {
 } from "./tasks/filter";
 import { focusCard, TaskBoard } from "./tasks/TaskBoard";
 import { TaskFilterBar } from "./tasks/TaskFilterBar";
-import { TaskPanel } from "./tasks/TaskPanel";
+import { type SaveTask, TaskPanel } from "./tasks/TaskPanel";
 import { takeTaskRequest } from "./tasks/taskRequest";
 import { useDescriptionSearch } from "./tasks/useDescriptionSearch";
+import { useWaitFor } from "./useWaitFor";
 import panelStyles from "./tasks/TaskPanel.module.css";
 import styles from "./TasksPage.module.css";
 
@@ -192,10 +193,40 @@ export function TasksPage() {
     [],
   );
 
-  const save = useCallback(
-    (task: string, fields: TaskFields) => run(() => updateTask(task, fields)),
+  const save = useCallback<SaveTask>(
+    async (task, seen, fields) => {
+      let version = seen;
+      const error = await run(async () => {
+        const board = await updateTask(task, seen, fields);
+        version = taskIn(board, task)?.updatedMs ?? seen;
+        return board;
+      });
+      return { error, version };
+    },
     [run],
   );
+
+  // An agent outside Liurium changed tasks or columns (M5-014).
+  useWaitFor(
+    waitAgentTasks,
+    useCallback(() => {
+      void run(taskBoard).then((error) => {
+        if (error === null) {
+          refreshTrash();
+        }
+      });
+    }, [run, refreshTrash]),
+  );
+
+  // Its card is gone, so there is nothing to show beside the board any more.
+  const open =
+    loaded.status === "ready" && panel?.kind === "task"
+      ? taskIn(loaded.board, panel.task)
+      : null;
+  if (loaded.status === "ready" && panel?.kind === "task" && open === null) {
+    setPanel(null);
+    setProblem("The task you had open is no longer on the board.");
+  }
 
   if (loaded.status === "loading") {
     return (
@@ -384,10 +415,11 @@ export function TasksPage() {
             }}
           />
         </div>
-        {panel?.kind === "task" && (
+        {open !== null && (
           <TaskPanel
-            key={panel.task}
-            task={panel.task}
+            key={open.id}
+            task={open.id}
+            version={open.updatedMs}
             notes={notes}
             readOnly={readOnly}
             save={save}

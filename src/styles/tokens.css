@@ -43,6 +43,19 @@
     --color-warning: #f0d35e;
     --color-danger: #f2889e;
 
+    /* Color: agents (M5-014), the same for every accent and base of a mode. Only for the
+       tile with an agent's initials; away from the accents and the status colors. */
+    --color-agent-blue: #86b1ff;
+    --color-agent-blue-muted: #2a3241;
+    --color-agent-violet: #c4a3ff;
+    --color-agent-violet-muted: #362f41;
+    --color-agent-cyan: #62cfe6;
+    --color-agent-cyan-muted: #23383c;
+
+    /* Color: speech bubbles, one step off the canvas, the user's own two */
+    --color-message: var(--color-surface-elevated);
+    --color-message-own: var(--color-border);
+
     /* Color: Windows contrast themes (forced colors). System colors from the
        user's theme, for states that are otherwise only a background or shadow. */
     --color-forced-selected: Highlight;
@@ -97,6 +110,10 @@
        column beside a note */
     --size-graph-panel: 320px;
     --size-local-graph: 288px;
+    /* Agents (M5-014): the widest speech bubble, and the tile with an agent's initials */
+    --size-message: 520px;
+    --size-agent-tile: 32px;
+    --size-agent-tile-sm: 20px;
 
     /* Controls: buttons and fields */
     --size-control-sm: 28px;
@@ -144,6 +161,8 @@
       "Atkinson Hyperlegible Mono Variable", ui-monospace, Consolas, monospace;
 
     /* Type scale: dense UI sizes around a 14px base, few steps */
+    /* Only the initials on a small agent tile, whose agent is also named in words */
+    --font-size-2xs: 10px;
     --font-size-xs: 12px;
     --font-size-sm: 13px;
     --font-size-base: 14px;
@@ -222,6 +241,15 @@
     --color-success: #3d7314;
     --color-warning: #7f6200;
     --color-danger: #b0243f;
+
+    --color-agent-blue: #1a56b3;
+    --color-agent-blue-muted: #d2dff3;
+    --color-agent-violet: #7038c8;
+    --color-agent-violet-muted: #e2d7f4;
+    --color-agent-cyan: #0a6074;
+    --color-agent-cyan-muted: #cee2e7;
+
+    --color-message: var(--color-surface);
 
     --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.1);
     --shadow-dialog: 0 12px 32px rgb(0 0 0 / 0.16);

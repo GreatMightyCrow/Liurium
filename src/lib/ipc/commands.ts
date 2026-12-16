@@ -21,7 +21,9 @@ import type { TaskFields } from "./bindings/TaskFields";
 import type { PropertyKindChoice } from "./bindings/PropertyKindChoice";
 import type { Value as PropertyValue } from "./bindings/PropertyValue";
 import type { TagNotes } from "./bindings/TagNotes";
+import type { ChatRoom } from "./bindings/ChatRoom";
 import type { MeetingView } from "./bindings/MeetingView";
+import type { Post } from "./bindings/Post";
 import type { NoteGraph } from "./bindings/NoteGraph";
 import type { NotesView } from "./bindings/NotesView";
 import type { CloseChoice } from "./bindings/CloseChoice";
@@ -75,8 +77,14 @@ export type { AgentProvider } from "./bindings/AgentProvider";
 export type { Availability as AgentAvailability } from "./bindings/AgentAvailability";
 export type { AgentStatus } from "./bindings/AgentStatus";
 export type { DataStatus } from "./bindings/DataStatus";
+export type { AgentChange } from "./bindings/AgentChange";
+export type { ChatRoom } from "./bindings/ChatRoom";
 export type { MeetingAgent } from "./bindings/MeetingAgent";
 export type { MeetingView } from "./bindings/MeetingView";
+export type { Post } from "./bindings/Post";
+export type { PostKind } from "./bindings/PostKind";
+export type { TaskName } from "./bindings/TaskName";
+export type { Thread } from "./bindings/Thread";
 export type { FrameStyle } from "./bindings/FrameStyle";
 export type { Mode } from "./bindings/Mode";
 export type { BacklinkLine } from "./bindings/BacklinkLine";
@@ -351,9 +359,14 @@ export function createTask(column: string, fields: TaskFields): Promise<Board> {
   return call("create_task", { column, fields });
 }
 
-/** Replaces a task's fields with these. */
-export function updateTask(task: string, fields: TaskFields): Promise<Board> {
-  return call("update_task", { task, fields });
+/** Replaces a task's fields with these. `seen` is the `updatedMs` they were made from;
+ *  a task changed since then is refused as `changed`. */
+export function updateTask(
+  task: string,
+  seen: number,
+  fields: TaskFields,
+): Promise<Board> {
+  return call("update_task", { task, seen, fields });
 }
 
 /** To `index` of `column`, counted without the task itself. */
@@ -445,6 +458,31 @@ export function waitMeeting(seen: number): Promise<number> {
 /** `project` is the one the page shows; refused if another one is open by now. */
 export function allowAgents(project: string, allowed: boolean): Promise<void> {
   return call("allow_agents", { project, allowed });
+}
+
+/** The chat for everyone or, with `task`, that task's thread: the newest posts or those
+ *  before `before`. */
+export function chatRoom(
+  project: string,
+  task: string | null,
+  before: number | null,
+): Promise<ChatRoom> {
+  return call("chat_room", { project, task, before });
+}
+
+/** Writes a post as the user. */
+export function chatWrite(
+  project: string,
+  text: string,
+  task: string | null,
+): Promise<Post> {
+  return call("chat_write", { project, text, task });
+}
+
+/** Answers with the next number once an agent changed tasks or columns, or after 30
+ *  seconds. */
+export function waitAgentTasks(seen: number): Promise<number> {
+  return call("wait_agent_tasks", { seen });
 }
 
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
@@ -33,11 +33,11 @@ test("an agent's program reads the project through the helper, only while the us
   expect(await agent.tool("list_notes")).toContain("switched off");
 
   await goTo(page, "Agents");
-  const control = page.getByRole("switch", { name: /^Let agents work with/ });
+  const control = page.getByRole("switch", { name: /^Agents may work with/ });
   await expect(control).not.toBeChecked();
   await control.click();
   await expect(control).toBeChecked();
-  const connected = page.getByRole("region", { name: "Connected now" });
+  const connected = page.getByRole("region", { name: "Here now" });
   await expect(connected.getByText("Test Agent")).toBeVisible();
 
   const tools = (await agent.ask("tools/list")).result?.tools ?? [];
@@ -46,13 +46,17 @@ test("an agent's program reads the project through the helper, only while the us
     "Tomatoes by the wall.",
   );
   // The page follows without being asked.
-  await expect(connected.getByText(/^Read a note, /)).toBeVisible();
+  await expect(connected.getByText("Read a note")).toBeVisible();
 
   // The line to paste names this very program.
-  await page
+  await page.getByRole("button", { name: "Connect an agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect an agent" });
+  await dialog
     .getByRole("button", { name: "Copy for Claude Code in VS Code" })
     .click();
-  await expect(page.getByText("Copied.")).toBeVisible();
+  await expect(dialog.getByText("Copied.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
 
   const stranger = app.agent(app.folder("Elsewhere-"));
   await stranger.ask("initialize", initialize);
@@ -81,7 +85,7 @@ test("an agent is told that Liurium is closed, and goes on after a restart", asy
   await expect(page.getByText("Open now")).toBeVisible();
   await goTo(page, "Agents");
   const control = () =>
-    page.getByRole("switch", { name: /^Let agents work with/ });
+    page.getByRole("switch", { name: /^Agents may work with/ });
   await control().click();
   await expect(control()).toBeChecked();
 
@@ -99,4 +103,130 @@ test("an agent is told that Liurium is closed, and goes on after a restart", asy
   await expect(control()).toBeChecked();
   await expect.poll(() => agent.tool("list_notes")).toContain("Plan.md");
   await agent.leave();
+});
+
+test("two agents hand a task and a review to each other while the user watches and writes", async ({
+  app,
+}) => {
+  const garden = app.folder("Garden-");
+  const page = await app.launch({ pick: garden });
+  await goTo(page, "Projects");
+  await page.getByRole("button", { name: "Add project folder" }).click();
+  await expect(page.getByText("Open now")).toBeVisible();
+  await goTo(page, "Agents");
+  await page.getByRole("switch", { name: /^Agents may work with/ }).click();
+
+  const enter = async (title: string) => {
+    const agent = app.agent(garden);
+    await agent.ask("initialize", {
+      ...initialize,
+      clientInfo: { name: title, title, version: "1" },
+    });
+    return agent;
+  };
+  const one = await enter("Agent One");
+  const two = await enter("Agent Two");
+  const read = (text: string) => JSON.parse(text) as Record<string, unknown>;
+
+  const task = read(await one.tool("create_task", { title: "Rate limiter" }));
+  const { id } = task;
+  await one.tool("take_task", { id });
+  await one.tool("set_activity", { text: "Looking at the lock" });
+  expect(await two.tool("take_task", { id })).toContain("taken by Agent One");
+  const connected = page.getByRole("region", { name: "Here now" });
+  await expect(
+    connected.getByRole("button", { name: "Rate limiter" }),
+  ).toBeVisible();
+  await expect(connected.getByText("Looking at the lock")).toBeVisible();
+
+  await one.tool("write_post", {
+    kind: "handover",
+    task: id,
+    text: "It is in, please review.",
+  });
+  await one.tool("give_back_task");
+  expect(await two.tool("wait_for_news", { after: 0 })).toContain(
+    "It is in, please review.",
+  );
+  await two.tool("take_task", { id });
+  await two.tool("write_post", {
+    kind: "review",
+    task: id,
+    text: "The lock is held too long.",
+  });
+
+  const question = read(
+    await two.tool("write_post", { text: "Which limit do we want?" }),
+  );
+
+  // The chat has what is for everyone, and one place that leads to the task's thread.
+  const chat = page.getByRole("log", { name: "Chat" });
+  await expect(
+    chat.getByRole("article").filter({ hasText: "Which limit" }),
+  ).toContainText("Agent Two");
+  await expect(chat.getByText("It is in, please review.")).toHaveCount(0);
+  const card = chat.getByRole("button", { name: /^Rate limiter/ });
+  await expect(card).toContainText("2 posts");
+  await card.click();
+
+  // All of it shows without being asked for, each under its writer's name.
+  const thread = page.getByRole("region", { name: "Rate limiter" });
+  const posts = thread.getByRole("log", { name: "Thread" });
+  await expect(chat).toHaveCount(0);
+  await expect(
+    posts.getByRole("article").filter({ hasText: "It is in" }),
+  ).toContainText("Agent One");
+  await expect(
+    posts.getByRole("article").filter({ hasText: "held too long" }),
+  ).toContainText("Agent Two");
+  await expect(posts).toContainText("Agent Two took this task");
+
+  // A waiting agent hears the user at once, and knows that it is the user.
+  const waiting = one.tool("wait_for_news", { after: question.id });
+  const field = thread.getByRole("textbox", { name: "Write in this thread" });
+  await field.fill("Fix that first.");
+  await field.press("Enter");
+  const heard = read(await waiting) as {
+    posts: { text: string; byUser: boolean }[];
+  };
+  expect(heard.posts).toHaveLength(1);
+  expect(heard.posts[0]).toMatchObject({
+    text: "Fix that first.",
+    byUser: true,
+    task: { id },
+  });
+  await expect(field).toHaveValue("");
+
+  await thread.getByRole("button", { name: "Back to chat" }).click();
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("3 posts");
+
+  // The task opens from its thread, has it too, and follows what an agent changes.
+  await connected.getByRole("button", { name: "Rate limiter" }).click();
+  await thread.getByRole("button", { name: "Open task" }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("Rate limiter");
+  await expect(
+    page
+      .getByRole("region", { name: "Thread" })
+      .getByText("The lock is held too long."),
+  ).toBeVisible();
+  const { version } = read(await two.tool("read_task", { id })).task as {
+    version: number;
+  };
+  await two.tool("change_task", { id, version, title: "Rate limiter, fixed" });
+  await expect(title).toHaveValue("Rate limiter, fixed");
+
+  await two.tool("trash_task", { id });
+  await expect(title).toHaveCount(0);
+  expect(await two.tool("delete_task", { id })).toContain("no such tool");
+  await expect(page.getByRole("button", { name: "Trash (1)" })).toBeVisible();
+  // One copy of the tasks for each of the two, before its first change.
+  const copies = readdirSync(join(garden, ".liurium", "backups"));
+  expect(
+    copies.filter((name) => name.startsWith("project-agents-")),
+  ).toHaveLength(2);
+
+  await one.leave();
+  await two.leave();
 });

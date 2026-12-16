@@ -1,117 +1,72 @@
 @layer components {
+  .page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+  }
+
   .content {
-    display: grid;
-    gap: var(--space-6);
-    max-width: var(--size-form-max);
-    padding: var(--space-5);
-  }
-
-  .switchRow {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3) var(--space-5);
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .switchText {
-    display: grid;
-    flex: 1 1 var(--size-path-min);
-    gap: var(--space-1);
-    min-width: 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .switchLabel {
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
-    overflow-wrap: anywhere;
-  }
-
-  .hint {
-    margin: 0;
+    overflow: hidden;
     color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .problem {
-    flex-basis: 100%;
     margin: 0;
+    padding: var(--space-3) var(--space-5) 0;
     color: var(--color-danger);
   }
 
-  .section {
+  .meaning {
     display: grid;
     gap: var(--space-3);
+    max-width: var(--size-text-measure);
+    padding: var(--space-5);
+    color: var(--color-text-secondary);
   }
 
-  .title {
+  .meaning p,
+  .meaning ul {
     margin: 0;
-    font-size: var(--font-size-md);
-    font-weight: var(--font-weight-semibold);
   }
 
-  .agents {
+  .meaning ul {
+    padding-inline-start: var(--space-5);
+    list-style: disc;
+  }
+
+  .columns {
     display: grid;
-    margin: 0;
-    padding: 0;
-    border-top: var(--border-width) solid var(--color-border);
-    list-style: none;
+    grid-template-columns: minmax(0, 1fr) var(--size-graph-panel);
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 0;
+    min-height: 0;
   }
 
-  /* Who, and what it did last; the second moves below when there is no room. */
-  .agent {
+  .conversation {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-5);
-    align-items: center;
-    justify-content: space-between;
-    min-height: var(--size-header);
-    padding-block: var(--space-2);
-    border-bottom: var(--border-width) solid var(--color-border);
-    overflow-wrap: anywhere;
-  }
-
-  .agentName {
-    font-weight: var(--font-weight-semibold);
-  }
-
-  .programs {
-    display: grid;
-    gap: var(--space-5);
-    margin-top: var(--space-3);
-  }
-
-  .program {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .programName {
-    margin: 0;
-    font-size: var(--font-size-base);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  /* The border only shows in contrast themes, which drop the background. */
-  .copy {
-    display: flex;
-    gap: var(--space-3);
-    align-items: flex-start;
-    padding: var(--space-3);
-    border: var(--border-width) solid transparent;
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-  }
-
-  /* Wraps instead of scrolling, so the whole line can be checked before pasting. */
-  .code {
-    flex: 1;
+    flex-direction: column;
     min-width: 0;
-    margin: 0;
-    /* One line sits level with the button. */
-    padding-block: var(--space-1);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    min-height: 0;
+  }
+
+  /* Too narrow for both: the conversation fills the page, the rest is below it. */
+  @media (max-width: 900px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: 100% max-content;
+      flex: 1 0 auto;
+      height: 100%;
+    }
   }
 }

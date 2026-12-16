@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 use serde_json::{Value, json};
 
@@ -10,14 +10,14 @@ use crate::meeting::{Guest, Guests, Host, guests::Place, protocol::Who, tools};
 use crate::storage::db::Kind;
 use crate::test_support::{ProjectFixture, current, junction, project, temp_dir};
 
-struct House {
-    reception: Reception,
-    garden: ProjectFixture,
-    dir: tempfile::TempDir,
+pub(super) struct House {
+    pub reception: Reception,
+    pub garden: ProjectFixture,
+    pub dir: tempfile::TempDir,
 }
 
 /// A project with notes and tasks, open and switched on.
-fn house() -> House {
+pub(super) fn house() -> House {
     let dir = temp_dir();
     let garden = project(dir.path(), "Garden", current(Kind::Project));
     for (path, text) in [
@@ -41,6 +41,7 @@ fn house() -> House {
         reception: Reception {
             workspace,
             guests: Guests::default(),
+            patience: Duration::from_secs(10),
         },
         garden,
         dir,
@@ -48,7 +49,7 @@ fn house() -> House {
 }
 
 impl House {
-    fn enter(&self, name: &str, folder: &Path) -> Place {
+    pub fn enter(&self, name: &str, folder: &Path) -> Place {
         let who = Who {
             folder: folder.to_owned(),
             name: name.to_owned(),
@@ -57,13 +58,13 @@ impl House {
         self.reception.guests.enter(who).expect("a place")
     }
 
-    fn ask(&self, guest: &Guest, tool: &str, arguments: Value) -> Result<Value, String> {
+    pub fn ask(&self, guest: &Guest, tool: &str, arguments: Value) -> Result<Value, String> {
         self.reception
             .call(guest, tool, arguments)
             .map(|text| serde_json::from_str(&text).expect("json"))
     }
 
-    fn view(&self) -> Value {
+    pub fn view(&self) -> Value {
         let meeting = Meeting {
             guests: self.reception.guests.clone(),
             helper: Some(r"C:\liurium.exe".to_owned()),
@@ -72,7 +73,7 @@ impl House {
         serde_json::to_value(view.expect("view")).expect("json")
     }
 
-    fn task(&self, title: &str, description: &str) -> String {
+    pub fn task(&self, title: &str, description: &str) -> String {
         let fields = TaskFields {
             title: title.to_owned(),
             description: description.to_owned(),
@@ -96,7 +97,12 @@ fn an_agent_in_the_project_folder_or_below_is_let_in() {
         let agent = house.enter("Codex", &folder);
         assert_eq!(
             house.ask(&agent.guest, "project_info", json!({})),
-            Ok(json!({ "project": "Garden", "agents": [{ "name": "Codex", "you": true }] }))
+            Ok(json!({
+                "project": "Garden",
+                "agents": [
+                    { "name": "Codex", "you": true, "task": null, "saysItIsDoing": null },
+                ],
+            }))
         );
     }
 }
@@ -221,7 +227,11 @@ fn without_a_project_there_is_nothing_to_see() {
         workspace.allow_agents("x", true),
         Err(CommandError::NoProject)
     );
-    let reception = Reception { workspace, guests };
+    let reception = Reception {
+        workspace,
+        guests,
+        patience: Duration::ZERO,
+    };
     let why = reception.call(&agent.guest, "list_tasks", json!({}));
     assert!(why.unwrap_err().starts_with("No project is open"));
 }
@@ -251,44 +261,89 @@ fn the_page_sees_who_is_there_and_what_they_did_last() {
 
 #[test]
 fn every_listed_tool_is_there_and_takes_only_its_own_arguments() {
-    let house = house();
-    let agent = house.enter("Codex", &house.garden.root);
-    let task = house.task("Dig", "");
+    /// Something that fits this argument of this tool, in a house as it is now.
+    fn fitting(house: &House, tool: &str, argument: &str, schema: &Value) -> Value {
+        let workspace = &house.reception.workspace;
+        match (tool, argument) {
+            ("restore_task", "id") => {
+                let old = house.task("Old", "");
+                workspace.trash_task(&old).expect("trashed");
+                json!(old)
+            }
+            ("delete_column", "column") => {
+                let board = workspace.create_column("Empty").expect("column");
+                json!(board.columns.last().expect("column").id)
+            }
+            ("read_task" | "change_task" | "move_task" | "trash_task" | "take_task", "id")
+            | ("write_post" | "read_posts", "task") => json!(house.task("Dig", "")),
+            (_, "column") => json!("todo"),
+            (_, "path") => json!("Plan.md"),
+            (_, "notes") => json!(["Plan.md"]),
+            (_, "folder") => json!("Ideas"),
+            (_, "due") => json!("2027-03-31"),
+            (_, "query" | "tag" | "title" | "name" | "text" | "description") => json!("spring"),
+            _ => match (schema["type"].as_str(), &schema["enum"][0]) {
+                (Some("integer"), _) => json!(0),
+                (Some("boolean"), _) => json!(false),
+                (Some("array"), _) => json!(["spring"]),
+                (_, one) if one.is_string() => one.clone(),
+                other => panic!("{tool} {argument}: {other:?}"),
+            },
+        }
+    }
+    let mut house = house();
+    house.reception.patience = Duration::ZERO;
     for tool in tools::list() {
         let name = tool["name"].as_str().expect("name");
-        let mut given = serde_json::Map::new();
-        for needed in tool["inputSchema"]["required"].as_array().expect("list") {
-            let value = match needed.as_str().expect("name") {
-                "id" => task.as_str(),
-                "path" => "Plan.md",
-                "query" => "tomatoes",
-                other => panic!("{other}"),
-            };
-            given.insert(needed.as_str().expect("name").to_owned(), json!(value));
-            // Each needed argument is really needed.
-            assert!(house.ask(&agent.guest, name, json!({})).is_err(), "{name}");
-        }
-        let answer = house.ask(&agent.guest, name, Value::Object(given.clone()));
-        assert!(answer.is_ok(), "{name}: {answer:?}");
-        // Every described argument exists under this name.
+        // A new one for each tool, so none runs into the limit for changes.
+        let agent = house.enter("Codex", &house.garden.root);
         let described = tool["inputSchema"]["properties"]
             .as_object()
             .expect("properties");
-        for (argument, schema) in described {
-            let mut more = given.clone();
-            more.entry(argument.clone())
-                .or_insert_with(|| match schema["type"].as_str() {
-                    Some("integer") => json!(0),
-                    Some("boolean") => json!(false),
-                    _ => json!("spring"),
-                });
-            let answer = house.ask(&agent.guest, name, Value::Object(more));
+        let needed: Vec<&str> = tool["inputSchema"]["required"]
+            .as_array()
+            .expect("list")
+            .iter()
+            .map(|one| one.as_str().expect("name"))
+            .collect();
+        let given = |more: Option<&str>| {
+            if name == "give_back_task" {
+                let task = fitting(&house, "take_task", "id", &Value::Null);
+                let taken = house.ask(&agent.guest, "take_task", json!({ "id": task }));
+                taken.expect("taken");
+            }
+            let mut given = serde_json::Map::new();
+            for argument in needed.iter().copied().chain(more) {
+                let value = fitting(&house, name, argument, &described[argument]);
+                given.insert(argument.to_owned(), value);
+            }
+            if let (true, Some(id)) = (given.contains_key("version"), given.get("id")) {
+                let id = id.as_str().expect("id");
+                let detail = house.reception.workspace.task_detail(id).expect("detail");
+                given.insert("version".to_owned(), json!(detail.task.updated_ms));
+            }
+            given
+        };
+        let ask = |given| house.ask(&agent.guest, name, Value::Object(given));
+        // Each needed argument is really needed.
+        for one in &needed {
+            let mut given = given(None);
+            given.remove(*one);
+            let why = ask(given).expect_err(name);
+            assert!(why.contains(one), "{name} {one}: {why}");
+        }
+        let answer = ask(given(None));
+        assert!(answer.is_ok(), "{name}: {answer:?}");
+        // Every described argument exists under this name.
+        for argument in described.keys() {
+            let answer = ask(given(Some(argument)));
             assert!(answer.is_ok(), "{name} {argument}: {answer:?}");
         }
-        given.insert("force".to_owned(), json!(true));
-        let why = house.ask(&agent.guest, name, Value::Object(given));
-        assert!(why.unwrap_err().contains("force"), "{name}");
+        let mut more = given(None);
+        more.insert("force".to_owned(), json!(true));
+        assert!(ask(more).expect_err(name).contains("force"), "{name}");
     }
+    let agent = house.enter("Codex", &house.garden.root);
     assert!(
         house
             .ask(&agent.guest, "delete_everything", json!({}))
@@ -309,12 +364,18 @@ fn tasks_are_listed_by_column_and_read_with_their_description() {
         .ask(&agent.guest, "list_tasks", json!({}))
         .expect("tasks");
     let board = workspace.task_board().expect("board");
-    let columns: Vec<&str> = board.columns.iter().map(|one| one.name.as_str()).collect();
+    let columns: Vec<Value> = board
+        .columns
+        .iter()
+        .map(|one| json!({ "id": one.id, "name": one.name }))
+        .collect();
     assert_eq!(listed["columns"], json!(columns));
     let shown = json!({
         "id": dig,
+        "version": board.columns[0].tasks[0].updated_ms,
+        "takenBy": null,
         "title": "Dig",
-        "column": columns[0],
+        "column": "To do",
         "priority": "high",
         "due": "2027-03-01",
         "tags": ["spring"],

@@ -45,6 +45,11 @@ vi.mock("../lib/ipc/commands", () => ({
   trashedTasks: vi.fn(),
   trashTask: vi.fn(),
   updateTask: vi.fn(),
+  waitAgentTasks: vi.fn(() => new Promise(() => undefined)),
+  meetingView: vi.fn(() => Promise.resolve({ state: "noProject" })),
+  waitMeeting: vi.fn(),
+  chatRoom: vi.fn(),
+  chatWrite: vi.fn(),
 }));
 vi.mock("./NotesPage", () => ({
   noteHref: (path: string) => `/notes/${path}`,

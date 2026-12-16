@@ -1,0 +1,47 @@
+@layer components {
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    overflow: hidden;
+    /* Seen in Windows contrast themes, where the color is gone. */
+    border: var(--border-width) solid transparent;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+  }
+
+  .md {
+    width: var(--size-agent-tile);
+    height: var(--size-agent-tile);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-xs);
+  }
+
+  .sm {
+    width: var(--size-agent-tile-sm);
+    height: var(--size-agent-tile-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-2xs);
+  }
+
+  .blue {
+    background: var(--color-agent-blue-muted);
+    color: var(--color-agent-blue);
+  }
+
+  .violet {
+    background: var(--color-agent-violet-muted);
+    color: var(--color-agent-violet);
+  }
+
+  .cyan {
+    background: var(--color-agent-cyan-muted);
+    color: var(--color-agent-cyan);
+  }
+
+  .plain {
+    border-color: var(--color-border);
+    background: var(--color-surface-elevated);
+    color: var(--color-text-secondary);
+  }
+}

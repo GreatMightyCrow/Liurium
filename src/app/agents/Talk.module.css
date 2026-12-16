@@ -1,0 +1,13 @@
+@layer components {
+  .state {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .problem {
+    margin: 0;
+    padding: var(--space-3) var(--space-5) 0;
+    color: var(--color-danger);
+  }
+}

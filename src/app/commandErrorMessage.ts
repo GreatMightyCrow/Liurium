@@ -62,6 +62,9 @@ const messages: {
     "Check this task: a title needs 1 to 500 characters and no line breaks, the text at most 1 MB and no control characters, and a date must exist.",
   taskLimit: () =>
     "This is over the limit: 10,000 tasks and 100 columns in a project, 50 tags and 100 note links on a task.",
+  invalidPost: () =>
+    "A post needs some text, at most 64 KB and no control characters.",
+  tooManyPosts: () => "This project holds as many posts as it can.",
   columnInUse: () =>
     "Move the tasks out of this column first. A board keeps at least one column.",
   internal: () =>

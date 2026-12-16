@@ -12,6 +12,8 @@ interface DialogProps {
   actions?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** For content that needs long lines, such as commands to copy. */
+  wide?: boolean;
   /** Where focus goes on close when the trigger is gone, e.g. a removed list row. */
   finalFocus?: RefObject<HTMLElement | null>;
   children?: ReactNode;
@@ -25,6 +27,7 @@ export function Dialog({
   actions,
   open,
   onOpenChange,
+  wide = false,
   finalFocus,
   children,
 }: DialogProps) {
@@ -33,7 +36,11 @@ export function Dialog({
       {trigger !== undefined && <BaseDialog.Trigger render={trigger} />}
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={styles.backdrop} />
-        <BaseDialog.Popup className={styles.popup} finalFocus={finalFocus}>
+        <BaseDialog.Popup
+          className={styles.popup}
+          data-wide={wide ? "" : undefined}
+          finalFocus={finalFocus}
+        >
           <BaseDialog.Title className={styles.title}>{title}</BaseDialog.Title>
           {description !== undefined && (
             <BaseDialog.Description className={styles.description}>

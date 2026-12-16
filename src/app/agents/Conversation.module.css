@@ -1,0 +1,252 @@
+@layer components {
+  .logArea {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .log {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    /* The page keeps the place itself when earlier posts come in. */
+    overflow-anchor: none;
+    overflow-y: auto;
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .log:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .log > * {
+    flex: none;
+  }
+
+  .earlier {
+    align-self: start;
+  }
+
+  .unseen {
+    position: absolute;
+    inset-block-end: var(--space-3);
+    justify-self: center;
+    box-shadow: var(--shadow-popover);
+  }
+
+  .post {
+    display: flex;
+    gap: var(--space-3);
+  }
+
+  .post[data-author="you"] {
+    justify-content: flex-end;
+  }
+
+  .said {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+    min-width: 0;
+    max-width: var(--size-message);
+  }
+
+  .post[data-author="you"] .said {
+    justify-items: end;
+  }
+
+  .postHead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    align-items: baseline;
+    font-size: var(--font-size-sm);
+  }
+
+  .writer {
+    min-width: 0;
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .time {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .bubble {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--space-2) var(--space-3);
+    /* Only seen in Windows contrast themes, where the background is gone. */
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--color-message);
+  }
+
+  .post[data-author="you"] .bubble {
+    background: var(--color-message-own);
+  }
+
+  .kind {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .postText {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  /* In line with the bubbles, which stand beside a tile. */
+  .change,
+  .thread {
+    margin: 0;
+    margin-inline-start: calc(var(--size-agent-tile) + var(--space-3));
+  }
+
+  .change {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .name {
+    color: var(--color-text);
+  }
+
+  .thread {
+    display: grid;
+    gap: var(--space-2);
+    max-width: var(--size-message);
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-border-control);
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: start;
+  }
+
+  .thread:hover {
+    border-color: var(--color-text-secondary);
+    background: var(--color-surface);
+  }
+
+  .threadHead {
+    display: flex;
+    gap: var(--space-4);
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .state {
+    flex: none;
+    max-width: 50%;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .threadFoot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .tiles {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .composer {
+    display: grid;
+    flex: none;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-5) var(--space-4);
+  }
+
+  .field {
+    display: flex;
+    gap: var(--space-2);
+    align-items: end;
+    padding: var(--space-2);
+    border: var(--border-width) solid var(--color-border-control);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .field:hover {
+    border-color: var(--color-text-secondary);
+  }
+
+  /* The box is the field to the eye, so it takes the ring of the text in it. */
+  .field:has(.text:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  /* Grows with its text up to a limit, then scrolls. */
+  .text {
+    flex: 1;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--size-control-sm);
+    max-height: var(--size-task-text);
+    padding: var(--space-1);
+    border: none;
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    field-sizing: content;
+    outline: none;
+    resize: none;
+  }
+
+  .text::placeholder {
+    color: var(--color-text-secondary);
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+  }
+
+  /* In a task's panel the panel itself scrolls. */
+  .inPanel {
+    display: grid;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--border-width) solid var(--color-border);
+  }
+
+  .inPanel .logArea {
+    display: block;
+  }
+
+  .inPanel .log {
+    max-height: var(--size-graph-panel);
+    padding: 0;
+  }
+
+  .inPanel .composer {
+    padding: 0;
+  }
+
+  .title {
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+  }
+}

@@ -64,6 +64,9 @@ const COMMANDS: &[&str] = &[
     "meeting_view",
     "wait_meeting",
     "allow_agents",
+    "chat_room",
+    "chat_write",
+    "wait_agent_tasks",
 ];
 
 fn main() {

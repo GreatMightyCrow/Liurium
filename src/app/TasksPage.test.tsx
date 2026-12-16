@@ -51,6 +51,11 @@ vi.mock("../lib/ipc/commands", () => ({
   trashedTasks: vi.fn(),
   trashTask: vi.fn(),
   updateTask: vi.fn(),
+  waitAgentTasks: vi.fn(() => new Promise(() => undefined)),
+  meetingView: vi.fn(() => Promise.resolve({ state: "noProject" })),
+  waitMeeting: vi.fn(),
+  chatRoom: vi.fn(),
+  chatWrite: vi.fn(),
 }));
 vi.mock("./NotesPage", () => ({
   noteHref: (path: string) => `/notes/${path}`,
@@ -622,7 +627,7 @@ test("changes save by themselves after a pause, with all the fields", async () =
     await vi.advanceTimersByTimeAsync(1);
   });
   expect(updateTask).toHaveBeenCalledTimes(1);
-  expect(updateTask).toHaveBeenCalledWith("1", {
+  expect(updateTask).toHaveBeenCalledWith("1", 0, {
     title: "Newer",
     description: "Some text",
     priority: "none",
@@ -693,6 +698,7 @@ test("going to another card still saves what was typed", async () => {
   });
   expect(updateTask).toHaveBeenCalledWith(
     "1",
+    0,
     expect.objectContaining({ title: "Before leaving" }),
   );
   expect(taskDetail).toHaveBeenCalledWith("2");

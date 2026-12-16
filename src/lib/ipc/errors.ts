@@ -36,6 +36,8 @@ const kinds: Record<CommandError["kind"], true> = {
   invalidTask: true,
   taskLimit: true,
   columnInUse: true,
+  invalidPost: true,
+  tooManyPosts: true,
   internal: true,
 };
 const knownKinds = new Set<string>(Object.keys(kinds));

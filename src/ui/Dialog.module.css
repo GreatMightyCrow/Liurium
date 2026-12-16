@@ -17,11 +17,18 @@
     width: var(--size-dialog);
     /* Fixed position: 100% is the window width. */
     max-width: calc(100% - var(--space-6));
+    /* Taller than the window, it scrolls, so its buttons stay reachable. */
+    max-height: calc(100% - var(--space-6));
+    overflow-y: auto;
     padding: var(--space-5);
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-elevated);
     box-shadow: var(--shadow-dialog);
+  }
+
+  .popup[data-wide] {
+    width: var(--size-form-max);
   }
 
   .title {

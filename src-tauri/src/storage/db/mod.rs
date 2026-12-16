@@ -42,6 +42,7 @@ static APP_SCHEMA: Schema = Schema {
         include_str!("migrations/app/0001_projects_and_settings.sql"),
         include_str!("migrations/app/0002_sync_warning.sql"),
         include_str!("migrations/app/0003_agents_allowed.sql"),
+        include_str!("migrations/app/0004_user_key.sql"),
     ],
 };
 
@@ -51,6 +52,7 @@ static PROJECT_SCHEMA: Schema = Schema {
         include_str!("migrations/project/0001_meta.sql"),
         include_str!("migrations/project/0002_property_kinds.sql"),
         include_str!("migrations/project/0003_tasks.sql"),
+        include_str!("migrations/project/0004_agents.sql"),
     ],
 };
 

@@ -21,6 +21,7 @@ use super::links::{
     NoteMarks, NoteMath, NoteTag, TagNotes,
 };
 use super::meeting::{MeetingAgent, MeetingView};
+use super::meeting_work::ChatRoom;
 use super::notes::{NoteEntry, NotesView, SkippedNotes};
 use super::projects::{AddOutcome, CurrentProject, ProjectEntry, ProjectInfo, ProjectStatus};
 use super::properties::{NoteProperties, PropertyField, PropertyKindChoice};
@@ -34,6 +35,7 @@ use crate::domain::notes::graph::{GraphEdge, GraphNode, NoteGraph};
 use crate::domain::notes::properties::{Edit, Value};
 use crate::domain::projects::{
     PropertyKind,
+    posts::{AgentChange, ChangeKind, Post, PostAuthor, PostKind, TaskName, Thread},
     tasks::{Board, BoardColumn, Priority, Task, TaskDetail, TaskFields},
 };
 use crate::domain::settings::{SettingKey, Settings, StartWith, Zoom};
@@ -118,6 +120,14 @@ fn typescript_bindings_match_the_rust_types() {
         output::<TaskDetail>(&config),
         output::<TaskExport>(&config),
         output::<TaskFields>(&config),
+        output::<TaskName>(&config),
+        output::<Post>(&config),
+        output::<PostKind>(&config),
+        output::<PostAuthor>(&config),
+        output::<AgentChange>(&config),
+        output::<ChangeKind>(&config),
+        output::<ChatRoom>(&config),
+        output::<Thread>(&config),
         output::<Priority>(&config),
         output::<AgentStatus>(&config),
         output::<MeetingAgent>(&config),

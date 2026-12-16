@@ -21,6 +21,8 @@ const every: CommandError[] = [
   { kind: "unsuitableFolder" },
   { kind: "otherProject" },
   { kind: "duplicateProject" },
+  { kind: "invalidPost" },
+  { kind: "tooManyPosts" },
   { kind: "internal" },
 ];
 

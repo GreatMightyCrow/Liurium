@@ -3,12 +3,18 @@
 //! (`migrate::backup_path`): `app-v<N>-<UTC>.db` before a migration and
 //! `app-broken-<UTC>.db` for a damaged database moved aside, each with an optional
 //! `-<n>` and SQLite's side files. Anything else in the folder, and every link or
-//! folder, is left alone. Project backups live in project folders and are never
-//! touched here.
+//! folder, is left alone. In a project's own `backups` folder only the copies made
+//! before an agent's first change (M5-014), `project-agents-<UTC>.db`, are cleaned up.
 
 use std::{collections::BTreeMap, fs, io, path::Path};
 
-use super::{BACKUP_DIR, DbError};
+use rusqlite::Connection;
+
+use super::{BACKUP_DIR, DbError, migrate};
+
+/// How many copies made before an agent's first change stay in a project.
+const AGENT_COPIES: usize = 10;
+const AGENT_LABEL: &str = "agents";
 
 /// SQLite's side files belong to the copy they sit next to.
 const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -38,7 +44,7 @@ struct Copy {
 
 /// The copies in `<app_dir>/backups`; none when the folder does not exist.
 pub fn summary(app_dir: &Path) -> Result<BackupSummary, DbError> {
-    let copies = copies(app_dir)?;
+    let copies = copies(app_dir, app_copy)?;
     Ok(BackupSummary {
         copies: copies.len(),
         bytes: copies.values().map(|copy| copy.bytes).sum(),
@@ -48,7 +54,25 @@ pub fn summary(app_dir: &Path) -> Result<BackupSummary, DbError> {
 /// Deletes every copy but the newest `keep`, with its side files. Returns how many
 /// copies were deleted. Stops at the first file that cannot be deleted.
 pub fn prune(app_dir: &Path, keep: usize) -> Result<usize, DbError> {
-    let copies = copies(app_dir)?;
+    prune_where(app_dir, keep, app_copy)
+}
+
+/// Copies a project's database next to it, before an agent changes it for the first
+/// time, and deletes the oldest of these copies beyond the newest ten. The project can
+/// come from anywhere, so a `backups` folder that is a link is refused: the copy would
+/// land, and files would be deleted, where it leads.
+pub fn copy_before_agent(conn: &Connection, project_db: &Path) -> Result<(), DbError> {
+    let dir = project_db.parent().unwrap_or(Path::new(""));
+    if fs::symlink_metadata(dir.join(BACKUP_DIR)).is_ok_and(|meta| !meta.is_dir()) {
+        return Err(io::Error::new(io::ErrorKind::NotADirectory, "backups is a link").into());
+    }
+    migrate::copy(conn, project_db, AGENT_LABEL)?;
+    prune_where(dir, AGENT_COPIES, agent_copy)?;
+    Ok(())
+}
+
+fn prune_where(dir: &Path, keep: usize, mine: Naming) -> Result<usize, DbError> {
+    let copies = copies(dir, mine)?;
     let old: Vec<&Copy> = copies.values().rev().skip(keep).collect();
     for copy in &old {
         for file in &copy.files {
@@ -58,9 +82,24 @@ pub fn prune(app_dir: &Path, keep: usize) -> Result<usize, DbError> {
     Ok(old.len())
 }
 
+/// Whether a file's name before its time is one of the copies asked for.
+type Naming = fn(&str) -> bool;
+
+/// `app-v<N>` or `app-broken`.
+fn app_copy(name: &str) -> bool {
+    name.strip_prefix("app-").is_some_and(|label| {
+        let version = label.strip_prefix('v');
+        label == "broken" || version.is_some_and(|digits| !digits.is_empty() && all_digits(digits))
+    })
+}
+
+fn agent_copy(name: &str) -> bool {
+    name.strip_prefix("project-") == Some(AGENT_LABEL)
+}
+
 /// Oldest first.
-fn copies(app_dir: &Path) -> Result<BTreeMap<Age, Copy>, DbError> {
-    let dir = app_dir.join(BACKUP_DIR);
+fn copies(dir: &Path, mine: Naming) -> Result<BTreeMap<Age, Copy>, DbError> {
+    let dir = dir.join(BACKUP_DIR);
     let entries = match fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
@@ -74,7 +113,11 @@ fn copies(app_dir: &Path) -> Result<BTreeMap<Age, Copy>, DbError> {
         if !meta.file_type().is_file() {
             continue;
         }
-        let Some(age) = entry.file_name().to_str().and_then(age_of) else {
+        let Some(age) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| age_of(name, mine))
+        else {
             continue;
         };
         let copy = copies.entry(age).or_default();
@@ -86,18 +129,15 @@ fn copies(app_dir: &Path) -> Result<BTreeMap<Age, Copy>, DbError> {
     Ok(copies)
 }
 
-/// The age of a backup file, or `None` for a name Liurium does not make.
-fn age_of(name: &str) -> Option<Age> {
+/// The age of a backup file, or `None` for a name that is not one of `mine`.
+fn age_of(name: &str, mine: Naming) -> Option<Age> {
     let base = SIDE_FILES
         .iter()
         .find_map(|side| name.strip_suffix(side))
         .unwrap_or(name);
-    let rest = base.strip_prefix("app-")?.strip_suffix(".db")?;
-    let (label, rest) = rest.split_once('-')?;
-    let version = label.strip_prefix('v');
-    let label_ok =
-        label == "broken" || version.is_some_and(|digits| !digits.is_empty() && all_digits(digits));
-    if !label_ok {
+    let mut parts = base.strip_suffix(".db")?.splitn(3, '-');
+    let (stem, label, rest) = (parts.next()?, parts.next()?, parts.next()?);
+    if !mine(&format!("{stem}-{label}")) {
         return None;
     }
     let stamp = rest.get(..16).filter(|stamp| stamp.is_ascii())?;
@@ -173,7 +213,7 @@ mod tests {
             "app-broken-20261030T101500Z-2.db-journal",
             "app-v1-20261030T101500Z.db-shm",
         ] {
-            assert!(age_of(name).is_some(), "{name} is a backup");
+            assert!(age_of(name, app_copy).is_some(), "{name} is a backup");
         }
         for name in [
             "app.db",
@@ -190,7 +230,7 @@ mod tests {
             "notes.md",
             "app-v1-2026103öT101500Z.db",
         ] {
-            assert!(age_of(name).is_none(), "{name} is not a backup");
+            assert!(age_of(name, app_copy).is_none(), "{name} is not a backup");
         }
     }
 
@@ -202,7 +242,7 @@ mod tests {
             .file_name()
             .and_then(|name| name.to_str())
             .expect("name");
-        assert!(age_of(name).is_some(), "{name}");
+        assert!(age_of(name, app_copy).is_some(), "{name}");
     }
 
     #[test]

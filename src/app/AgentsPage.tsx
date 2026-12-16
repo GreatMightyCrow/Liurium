@@ -1,186 +1,252 @@
 import { MessagesSquare } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useLocation } from "wouter";
 import {
   allowAgents,
-  type MeetingAgent,
   type MeetingView,
-  meetingView,
-  waitMeeting,
+  type TaskName,
 } from "../lib/ipc/commands";
-import { type CommandError, CommandFailure } from "../lib/ipc/errors";
 import { Button } from "../ui/Button";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { Switch } from "../ui/Switch";
 import styles from "./AgentsPage.module.css";
-import { ago } from "./ago";
-import { connectSteps } from "./agents/connect";
+import { AgentPanel } from "./agents/AgentPanel";
+import { Composer } from "./agents/Composer";
+import { ConnectDialog } from "./agents/ConnectDialog";
+import { lastId } from "./agents/conversation";
+import { newBookmark } from "./agents/Log";
+import { Talk } from "./agents/Talk";
+import { TaskThread } from "./agents/TaskThread";
+import { useConversation } from "./agents/useConversation";
+import { errorOf, useMeeting } from "./agents/useMeeting";
 import { commandErrorMessage } from "./commandErrorMessage";
+import { requestTask } from "./tasks/taskRequest";
 
-/** After a failed call, for example while the app data folder is unusable. */
-const RETRY_AFTER_MS = 5000;
+type Ready = Extract<MeetingView, { state: "ready" }>;
 
-type Loaded =
-  | { status: "loading" }
-  | { status: "failed"; error: CommandError }
-  | { status: "ready"; view: MeetingView };
-
-function errorOf(reason: unknown): CommandError {
-  return reason instanceof CommandFailure ? reason.error : { kind: "internal" };
-}
-
-// Agents outside Liurium, such as Claude Code or Codex in VS Code (M5-012): the
-// project's switch, who is connected now, and how to connect one.
+// Agents outside Liurium, such as Claude Code or Codex in VS Code (M5-012), and what
+// they and the user write to each other (M5-014, draft 9): one chat for everyone, in
+// which every task has its thread. A thread takes the chat's place; who is here and all
+// threads stay beside it.
 export function AgentsPage() {
-  const { loaded, reload } = useMeeting();
-  return (
-    <>
-      <PageHeader title="Agents" />
-      <Content loaded={loaded} onReload={reload} />
-    </>
-  );
-}
-
-/** The view, kept current: Rust answers the waiting call when something changed. */
-function useMeeting(): { loaded: Loaded; reload: () => Promise<void> } {
-  const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  /** Only the newest answer counts; an older one may arrive after it. */
-  const asked = useRef(0);
-
-  const load = useCallback(async (): Promise<MeetingView | null> => {
-    asked.current += 1;
-    const mine = asked.current;
-    try {
-      const view = await meetingView();
-      if (mine === asked.current) {
-        setLoaded({ status: "ready", view });
-      }
-      return view;
-    } catch (reason) {
-      if (mine === asked.current) {
-        setLoaded({ status: "failed", error: errorOf(reason) });
-      }
-      return null;
-    }
-  }, []);
-
-  useEffect(() => {
-    let current = true;
-    let retry: number | null = null;
-    const later = () => {
-      if (current) {
-        retry = window.setTimeout(round, RETRY_AFTER_MS);
-      }
-    };
-    const round = () => {
-      void load().then((view) => {
-        if (!current || view?.state === "noProject") {
-          return;
-        }
-        if (view === null) {
-          later();
-          return;
-        }
-        // Also after 30 seconds without a change, so the times stay true.
-        waitMeeting(view.revision).then(() => {
-          if (current) {
-            round();
-          }
-        }, later);
-      });
-    };
-    round();
-    return () => {
-      current = false;
-      asked.current += 1;
-      if (retry !== null) {
-        window.clearTimeout(retry);
-      }
-    };
-  }, [load]);
-
-  const reload = useCallback(async () => {
-    await load();
-  }, [load]);
-  return { loaded, reload };
-}
-
-function Content({
-  loaded,
-  onReload,
-}: {
-  loaded: Loaded;
-  onReload: () => Promise<void>;
-}) {
+  const { meeting, reload } = useMeeting();
   const [, navigate] = useLocation();
-  if (loaded.status === "loading") {
-    return <LoadingState label="Loading agents…" />;
-  }
-  if (loaded.status === "failed") {
+  if (meeting.status === "loading") {
     return (
-      <ErrorState
-        title="Agents could not be shown"
-        description={commandErrorMessage(loaded.error)}
-        action={<Button onClick={() => void onReload()}>Try again</Button>}
-      />
+      <Page>
+        <LoadingState label="Loading agents…" />
+      </Page>
     );
   }
-  const { view } = loaded;
+  if (meeting.status === "failed") {
+    return (
+      <Page>
+        <ErrorState
+          title="Agents could not be shown"
+          description={commandErrorMessage(meeting.error)}
+          action={<Button onClick={() => void reload()}>Try again</Button>}
+        />
+      </Page>
+    );
+  }
+  const { view } = meeting;
   if (view.state === "noProject") {
     return (
-      <EmptyState
-        icon={MessagesSquare}
-        title="No project is open"
-        description="Agents such as Claude Code or Codex work with the project that is open in Liurium."
-        action={
-          <Button
-            onClick={() => {
-              navigate("/projects");
-            }}
-          >
-            Go to Projects
-          </Button>
-        }
-      />
+      <Page>
+        <EmptyState
+          icon={MessagesSquare}
+          title="No project is open"
+          description="Agents such as Claude Code or Codex work with the project that is open in Liurium."
+          action={
+            <Button
+              onClick={() => {
+                navigate("/projects");
+              }}
+            >
+              Go to Projects
+            </Button>
+          }
+        />
+      </Page>
     );
   }
+  return <Project key={view.project} view={view} onChanged={reload} />;
+}
+
+function Page({
+  actions,
+  children,
+}: {
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className={styles.content}>
-      <AgentSwitch
-        project={view.project}
-        name={view.name}
-        allowed={view.allowed}
-        onChanged={onReload}
-      />
-      {view.allowed && <Connected agents={view.agents} />}
-      {view.allowed && <Connect helper={view.helper} />}
+    <div className={styles.page}>
+      <PageHeader title="Agents" actions={actions} />
+      <div className={styles.content}>{children}</div>
     </div>
   );
 }
 
-function AgentSwitch({
-  project,
-  name,
-  allowed,
+function Project({
+  view,
   onChanged,
 }: {
-  project: string;
-  name: string;
-  allowed: boolean;
+  view: Ready;
+  onChanged: () => Promise<void>;
+}) {
+  const [, navigate] = useLocation();
+  const [problem, setProblem] = useState<string | null>(null);
+  const meaningId = useId();
+  // Read on while a thread is open, so the way back can say what is new.
+  const chat = useConversation(view.project, null, view.revision);
+  const { conversation, error } = chat;
+  const [bookmark] = useState(newBookmark);
+  const [thread, setThread] = useState<TaskName | null>(null);
+  /** The last post in the chat when the reader left it. */
+  const [read, setRead] = useState(0);
+  const [cameFrom, setCameFrom] = useState<string | null>(null);
+  const { allowed, helper } = view;
+  const openTask = (id: string) => {
+    requestTask(id);
+    navigate("/tasks");
+  };
+  const posts = conversation?.posts ?? [];
+  const threads = conversation?.threads ?? [];
+  const openThread = (task: TaskName) => {
+    if (thread === null) {
+      setRead(lastId(posts));
+    }
+    setThread(task);
+  };
+  const silent =
+    conversation !== null &&
+    posts.length + threads.length + conversation.changes.length === 0;
+  // Switched off and nothing to read: only what the switch means.
+  const meaning = !allowed && (conversation === null ? error === null : silent);
+
+  return (
+    <Page
+      actions={
+        <>
+          <AgentSwitch
+            view={view}
+            describedBy={meaning ? meaningId : undefined}
+            onProblem={setProblem}
+            onChanged={onChanged}
+          />
+          {allowed && helper !== null && <ConnectDialog helper={helper} />}
+        </>
+      }
+    >
+      {problem !== null && (
+        <p role="alert" className={styles.problem}>
+          {problem}
+        </p>
+      )}
+      {allowed && helper === null && (
+        <p role="alert" className={styles.problem}>
+          Liurium could not open its connection for agents. Restart Liurium to
+          try again.
+        </p>
+      )}
+      {meaning ? (
+        <div id={meaningId} className={styles.meaning}>
+          <p>
+            Switched on, Claude Code, Codex and other agents that run in this
+            project’s folder can work with {view.name} without asking each time:
+          </p>
+          <ul>
+            <li>read all its notes and tasks,</li>
+            <li>
+              add, change and move tasks and columns, but never delete a task
+              for good,
+            </li>
+            <li>write to each other and to you on this page.</li>
+          </ul>
+          <p>
+            What they read goes to the AI service behind them. Before an agent’s
+            first change Liurium keeps a copy of the tasks.
+          </p>
+        </div>
+      ) : (
+        <div className={styles.columns}>
+          <div className={styles.conversation}>
+            {thread === null ? (
+              <>
+                <Talk
+                  label="Chat"
+                  state={chat}
+                  emptyTitle="Nothing written yet"
+                  emptyText="Agents and you write to each other here. An agent reads new posts when it looks here next, so an answer can take a while."
+                  bookmark={bookmark}
+                  onOpenThread={({ task }) => {
+                    openThread(task);
+                  }}
+                  cameFrom={cameFrom}
+                />
+                {allowed && (
+                  <Composer
+                    project={view.project}
+                    task={null}
+                    send={(text) => chat.send(text, null)}
+                  />
+                )}
+              </>
+            ) : (
+              <TaskThread
+                key={thread.id}
+                project={view.project}
+                task={thread}
+                thread={threads.find(({ task }) => task.id === thread.id)}
+                revision={view.revision}
+                writing={allowed}
+                newInChat={
+                  posts.filter(
+                    ({ id, author }) => id > read && author !== "you",
+                  ).length
+                }
+                onBack={() => {
+                  setCameFrom(thread.id);
+                  setThread(null);
+                }}
+                onOpenTask={openTask}
+              />
+            )}
+          </div>
+          <AgentPanel
+            agents={allowed ? view.agents : null}
+            threads={threads}
+            open={thread?.id ?? null}
+            onOpen={openThread}
+          />
+        </div>
+      )}
+    </Page>
+  );
+}
+
+function AgentSwitch({
+  view,
+  describedBy,
+  onProblem,
+  onChanged,
+}: {
+  view: Ready;
+  describedBy: string | undefined;
+  onProblem: (problem: string | null) => void;
   onChanged: () => Promise<void>;
 }) {
   const labelId = useId();
-  const hintId = useId();
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
 
   const change = (next: boolean) => {
     setBusy(true);
-    setProblem(null);
-    void allowAgents(project, next)
+    onProblem(null);
+    void allowAgents(view.project, next)
       .catch((reason: unknown) => {
-        setProblem(
+        onProblem(
           `The switch was not changed. ${commandErrorMessage(errorOf(reason))}`,
         );
       })
@@ -191,137 +257,17 @@ function AgentSwitch({
   };
 
   return (
-    <div className={styles.switchRow}>
-      <div className={styles.switchText}>
-        <span id={labelId} className={styles.switchLabel}>
-          Let agents work with {name}
-        </span>
-        <p id={hintId} className={styles.hint}>
-          Claude Code, Codex and others that run in this project’s folder can
-          then read all its notes and tasks without asking each time. What they
-          read goes to the AI service behind them.
-        </p>
-      </div>
+    <>
+      <span id={labelId} className={styles.switchLabel}>
+        Agents may work with {view.name}
+      </span>
       <Switch
         labelledBy={labelId}
-        describedBy={hintId}
-        checked={allowed}
+        describedBy={describedBy}
+        checked={view.allowed}
         disabled={busy}
         onChange={change}
       />
-      {problem !== null && (
-        <p role="alert" className={styles.problem}>
-          {problem}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** What an agent did last, in the words of the app. */
-const toolNames: Partial<Record<string, string>> = {
-  project_info: "Looked at the project",
-  list_tasks: "Listed the tasks",
-  read_task: "Read a task",
-  list_notes: "Listed the notes",
-  read_note: "Read a note",
-  search_notes: "Searched the notes",
-  note_links: "Followed a note’s links",
-  list_tags: "Listed the tags",
-};
-
-function Connected({ agents }: { agents: MeetingAgent[] }) {
-  const headingId = useId();
-  const now = new Date();
-  return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.title}>
-        Connected now
-      </h2>
-      {agents.length === 0 ? (
-        <p className={styles.hint}>
-          No agent is connected. One shows up here when it starts a session in
-          the project’s folder.
-        </p>
-      ) : (
-        <ul className={styles.agents}>
-          {agents.map((agent) => (
-            <li key={agent.id} className={styles.agent}>
-              <span>
-                <span className={styles.agentName}>{agent.name}</span>{" "}
-                <span className={styles.hint}>{agent.version}</span>
-              </span>
-              <span className={styles.hint}>
-                {agent.lastTool === null || agent.lastMs === null
-                  ? `Connected ${ago(new Date(agent.sinceMs), now)}`
-                  : `${toolNames[agent.lastTool] ?? agent.lastTool}, ${ago(new Date(agent.lastMs), now)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Connect({ helper }: { helper: string | null }) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.title}>
-        Connect an agent
-      </h2>
-      {helper === null ? (
-        <p role="alert" className={styles.problem}>
-          Liurium could not open its connection for agents. Restart Liurium to
-          try again.
-        </p>
-      ) : (
-        <>
-          <p className={styles.hint}>
-            Needed once on this computer, for all projects. Then start a new
-            session in the project’s folder while Liurium is running.
-          </p>
-          <div className={styles.programs}>
-            {connectSteps(helper).map((step) => (
-              <div key={step.program} className={styles.program}>
-                <h3 className={styles.programName}>{step.program}</h3>
-                <p className={styles.hint}>{step.hint}</p>
-                <CopyBlock text={step.text} what={step.program} />
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-function CopyBlock({ text, what }: { text: string; what: string }) {
-  const [result, setResult] = useState<"copied" | "failed" | null>(null);
-  const copy = () => {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setResult("copied");
-      },
-      () => {
-        setResult("failed");
-      },
-    );
-  };
-  return (
-    <>
-      <div className={styles.copy}>
-        <pre className={styles.code}>{text}</pre>
-        <Button size="sm" aria-label={`Copy for ${what}`} onClick={copy}>
-          Copy
-        </Button>
-      </div>
-      <p role="status" className={styles.hint}>
-        {result === "copied" && "Copied."}
-        {result === "failed" &&
-          "Could not copy. Select the text and press Ctrl + C."}
-      </p>
     </>
   );
 }

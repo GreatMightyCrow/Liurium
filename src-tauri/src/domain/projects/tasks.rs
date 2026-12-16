@@ -23,7 +23,7 @@ use crate::storage::{
     fs::{FsError, ProjectRoot},
 };
 
-const MAX_TITLE_CHARS: usize = 500;
+pub(super) const MAX_TITLE_CHARS: usize = 500;
 const MAX_DESCRIPTION_BYTES: usize = 1_048_576;
 /// As other names in Liurium, so the same message fits.
 const MAX_COLUMN_NAME_CHARS: usize = 200;
@@ -46,6 +46,8 @@ pub enum TaskError {
     Invalid,
     InvalidColumnName,
     InvalidTag,
+    /// Changed since the version the change was made from (M5-014).
+    Changed,
     /// Too many tasks, columns, tags, or links.
     Limit,
     /// The column still holds tasks, or is the last one.
@@ -60,6 +62,7 @@ impl fmt::Display for TaskError {
             Self::Invalid => write!(f, "the task has a title, text, or date outside the rules"),
             Self::InvalidColumnName => write!(f, "the column name is outside the rules"),
             Self::InvalidTag => write!(f, "the tag is outside the rules"),
+            Self::Changed => write!(f, "the task was changed meanwhile"),
             Self::Limit => write!(f, "the limit for tasks, columns, tags, or links is reached"),
             Self::ColumnInUse => write!(f, "the column holds tasks or is the last one"),
         }
@@ -293,7 +296,7 @@ fn is_date(text: &str) -> bool {
     year > 0 && (1..=days).contains(&day)
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -302,11 +305,11 @@ fn now_ms() -> i64 {
 }
 
 /// Text from the file, also when it is not valid UTF-8.
-fn text(row: &Row<'_>, index: usize) -> rusqlite::Result<String> {
+pub(super) fn text(row: &Row<'_>, index: usize) -> rusqlite::Result<String> {
     Ok(String::from_utf8_lossy(row.get_ref(index)?.as_bytes()?).into_owned())
 }
 
-fn optional_text(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<String>> {
+pub(super) fn optional_text(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<String>> {
     match row.get_ref(index)? {
         rusqlite::types::ValueRef::Null => Ok(None),
         _ => text(row, index).map(Some),
@@ -322,10 +325,15 @@ fn has_tasks(conn: &Connection) -> Result<bool, TaskError> {
     )?)
 }
 
+/// All of `work` or nothing of it. Inside an agent's change (`Project::by_agent`) that
+/// one's transaction does it, as every error there ends it.
 fn write<T>(
     conn: &Connection,
-    work: impl FnOnce(&Transaction<'_>) -> Result<T, TaskError>,
+    work: impl FnOnce(&Connection) -> Result<T, TaskError>,
 ) -> Result<T, TaskError> {
+    if !conn.is_autocommit() {
+        return work(conn);
+    }
     let transaction = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     let result = work(&transaction)?;
     transaction.commit()?;
@@ -433,7 +441,7 @@ fn board(conn: &Connection) -> Result<Board, TaskError> {
 
 /// Puts `moved` at `index` of `order` and numbers them; only rows that differ are written.
 fn renumber(
-    transaction: &Transaction<'_>,
+    transaction: &Connection,
     update: &str,
     mut order: Vec<String>,
     moved: &str,
@@ -448,7 +456,7 @@ fn renumber(
     Ok(())
 }
 
-fn ids(transaction: &Transaction<'_>, sql: &str, column: &str) -> Result<Vec<String>, TaskError> {
+fn ids(transaction: &Connection, sql: &str, column: &str) -> Result<Vec<String>, TaskError> {
     let mut statement = transaction.prepare(sql)?;
     let mut rows = statement.query([column])?;
     let mut found = Vec::new();
@@ -461,7 +469,7 @@ fn ids(transaction: &Transaction<'_>, sql: &str, column: &str) -> Result<Vec<Str
 /// Places a task in its column's order. Numbers are whole and renumbered each time, so
 /// any number of moves leaves them exact.
 fn place(
-    transaction: &Transaction<'_>,
+    transaction: &Connection,
     column: &str,
     task: &str,
     index: usize,
@@ -481,11 +489,7 @@ fn place(
     )
 }
 
-fn place_column(
-    transaction: &Transaction<'_>,
-    column: &str,
-    index: usize,
-) -> Result<(), TaskError> {
+fn place_column(transaction: &Connection, column: &str, index: usize) -> Result<(), TaskError> {
     let mut order = Vec::new();
     {
         let mut statement =
@@ -541,11 +545,7 @@ fn first_column(conn: &Connection) -> Result<Option<String>, TaskError> {
         .optional()?)
 }
 
-fn write_labels(
-    transaction: &Transaction<'_>,
-    task: &str,
-    input: &Checked,
-) -> Result<(), TaskError> {
+fn write_labels(transaction: &Connection, task: &str, input: &Checked) -> Result<(), TaskError> {
     transaction.execute("DELETE FROM task_tags WHERE task_id = ?1", [task])?;
     transaction.execute("DELETE FROM task_notes WHERE task_id = ?1", [task])?;
     for tag in &input.tags {
@@ -674,6 +674,12 @@ impl Project {
 
     /// A new task at the bottom of its column.
     pub fn create_task(&self, column: &str, fields: TaskFields) -> Result<Board, TaskError> {
+        self.add_task(column, fields)?;
+        board(&self.connection)
+    }
+
+    /// As `create_task`; returns the new task's id.
+    pub fn add_task(&self, column: &str, fields: TaskFields) -> Result<String, TaskError> {
         let input = checked(fields, &self.root, &[])?;
         write(&self.connection, |transaction| {
             require_column(transaction, column)?;
@@ -699,31 +705,40 @@ impl Project {
                 ],
             )?;
             write_labels(transaction, &id, &input)?;
-            place(transaction, column, &id, usize::MAX)
-        })?;
-        board(&self.connection)
+            place(transaction, column, &id, usize::MAX)?;
+            Ok(id)
+        })
     }
 
-    pub fn update_task(&self, task: &str, fields: TaskFields) -> Result<Board, TaskError> {
+    /// `seen` is the `updated_ms` the new fields were made from. A task changed since
+    /// then is left alone, so nobody overwrites what they have not seen (M5-014).
+    pub fn update_task(
+        &self,
+        task: &str,
+        seen: i64,
+        fields: TaskFields,
+    ) -> Result<Board, TaskError> {
         let conn = &self.connection;
         require_live(conn, task)?;
         let known = linked_notes(conn, task)?;
         let input = checked(fields, &self.root, &known)?;
         write(conn, |transaction| {
             let changed = transaction.execute(
-                "UPDATE tasks SET title = ?2, description = ?3, priority = ?4, due = ?5, updated_ms = ?6
-                 WHERE id = ?1 AND trashed_ms IS NULL",
+                "UPDATE tasks SET title = ?2, description = ?3, priority = ?4, due = ?5,
+                     updated_ms = max(?6, updated_ms + 1)
+                 WHERE id = ?1 AND trashed_ms IS NULL AND updated_ms = ?7",
                 params![
                     task,
                     input.title,
                     input.description,
                     input.priority.stored(),
                     input.due,
-                    now_ms()
+                    now_ms(),
+                    seen
                 ],
             )?;
             if changed == 0 {
-                return Err(TaskError::NotFound);
+                return Err(TaskError::Changed);
             }
             write_labels(transaction, task, &input)
         })?;
@@ -736,7 +751,8 @@ impl Project {
             require_live(transaction, task)?;
             require_column(transaction, column)?;
             transaction.execute(
-                "UPDATE tasks SET column_id = ?1, updated_ms = ?2 WHERE id = ?3 AND column_id <> ?1",
+                "UPDATE tasks SET column_id = ?1, updated_ms = max(?2, updated_ms + 1)
+                 WHERE id = ?3 AND column_id <> ?1",
                 params![column, now_ms(), task],
             )?;
             place(
@@ -777,7 +793,9 @@ impl Project {
                 first_column(transaction)?.ok_or(TaskError::NotFound)?
             };
             transaction.execute(
-                "UPDATE tasks SET trashed_ms = NULL, column_id = ?1, updated_ms = ?2 WHERE id = ?3",
+                "UPDATE tasks SET trashed_ms = NULL, column_id = ?1,
+                     updated_ms = max(?2, updated_ms + 1)
+                 WHERE id = ?3",
                 params![target, now_ms(), task],
             )?;
             place(transaction, &target, task, usize::MAX)
@@ -795,6 +813,24 @@ impl Project {
             return Err(TaskError::NotFound);
         }
         Ok(())
+    }
+
+    /// The title of a task on the board; `None` when it is in the trash or gone.
+    pub fn task_title(&self, task: &str) -> Result<Option<String>, TaskError> {
+        if !has_tasks(&self.connection)? {
+            return Ok(None);
+        }
+        Ok(self
+            .connection
+            .query_row(
+                &format!(
+                    "SELECT substr(title, 1, {MAX_TITLE_CHARS}) FROM tasks
+                     WHERE id = ?1 AND trashed_ms IS NULL"
+                ),
+                [task],
+                |row| text(row, 0),
+            )
+            .optional()?)
     }
 
     /// A new column at the end.

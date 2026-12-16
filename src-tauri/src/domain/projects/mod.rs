@@ -3,6 +3,9 @@
 //! where each project was last seen. Liurium writes only `.liurium` into the folder.
 
 mod error;
+pub mod posts;
+#[cfg(test)]
+mod posts_tests;
 pub mod task_export;
 #[cfg(test)]
 mod task_export_tests;
@@ -52,6 +55,14 @@ pub struct Project {
 impl Project {
     pub fn connection(&self) -> &Connection {
         &self.connection
+    }
+
+    /// Copies `project.db` before an agent changes it for the first time (M5-014) and
+    /// keeps the newest ten of these copies.
+    pub fn copy_before_agent(&self) -> Result<(), ProjectError> {
+        let dir = self.root.liurium_dir()?.ok_or(ProjectError::NoProject)?;
+        db::backups::copy_before_agent(&self.connection, &dir.join(PROJECT_DB))?;
+        Ok(())
     }
 }
 
@@ -326,6 +337,27 @@ pub fn allow_agents(app: &Connection, id: &str, allowed: bool) -> Result<(), Pro
         0 => Err(ProjectError::Unknown),
         _ => Ok(()),
     }
+}
+
+/// What marks the user's own posts in this project (`posts::Writer`), made the first
+/// time it is asked for with `make`. Never leaves Rust.
+pub fn user_key(app: &Connection, id: &str, make: bool) -> Result<Option<String>, ProjectError> {
+    let read = || -> Result<Option<String>, ProjectError> {
+        app.query_row("SELECT user_key FROM projects WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?
+        .ok_or(ProjectError::Unknown)
+    };
+    let known = read()?;
+    if known.is_some() || !make {
+        return Ok(known);
+    }
+    app.execute(
+        "UPDATE projects SET user_key = ?2 WHERE id = ?1 AND user_key IS NULL",
+        params![id, new_id(app)?],
+    )?;
+    read()
 }
 
 fn load(root: ProjectRoot) -> Result<Project, ProjectError> {

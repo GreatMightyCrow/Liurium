@@ -237,9 +237,10 @@ test("task commands send what Rust expects", async () => {
     fields,
   });
 
-  await updateTask("t1", fields);
+  await updateTask("t1", 5, fields);
   expect(invokeMock).toHaveBeenLastCalledWith("update_task", {
     task: "t1",
+    seen: 5,
     fields,
   });
 

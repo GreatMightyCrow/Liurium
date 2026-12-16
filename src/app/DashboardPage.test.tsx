@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Circle } from "lucide-react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -12,6 +19,7 @@ import {
   type NoteEntry,
   type NotesView,
   taskBoard,
+  waitAgentTasks,
   waitNoteChanges,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
@@ -27,6 +35,7 @@ import { dashboardWidgets } from "./dashboard/widgets";
 vi.mock("../lib/ipc/commands", () => ({
   listNotes: vi.fn(),
   waitNoteChanges: vi.fn(),
+  waitAgentTasks: vi.fn(() => new Promise(() => undefined)),
   checkNoteChanges: vi.fn(() => Promise.resolve()),
   getCurrentProject: vi.fn(),
   taskBoard: vi.fn(),
@@ -385,4 +394,24 @@ test("a change outside Liurium loads the widgets again, keeping the old list mea
   });
   const links = within(recent).getAllByRole("link");
   expect(links[0].textContent).toContain("Outside.md");
+});
+
+test("tasks an agent changed show by themselves", async () => {
+  let told: (count: number) => void = () => undefined;
+  vi.mocked(waitAgentTasks).mockReturnValueOnce(
+    new Promise((resolve) => {
+      told = resolve;
+    }),
+  );
+  listNotesMock.mockResolvedValue(ready([]));
+  renderDashboard();
+  await waitFor(() => {
+    expect(taskBoard).toHaveBeenCalled();
+  });
+  const before = vi.mocked(taskBoard).mock.calls.length;
+  await act(async () => {
+    told(1);
+    await Promise.resolve();
+  });
+  expect(vi.mocked(taskBoard).mock.calls.length).toBeGreaterThan(before);
 });

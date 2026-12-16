@@ -69,6 +69,9 @@
     "allow-agent-availability",
     "allow-meeting-view",
     "allow-wait-meeting",
-    "allow-allow-agents"
+    "allow-allow-agents",
+    "allow-chat-room",
+    "allow-chat-write",
+    "allow-wait-agent-tasks"
   ]
 }

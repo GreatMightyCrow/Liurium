@@ -48,7 +48,7 @@ pub fn migrate(
         return Ok(());
     }
     if found > 0 && backup_first {
-        backup(conn, path, found)?;
+        copy(conn, path, &format!("v{found}"))?;
     }
 
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -83,8 +83,8 @@ fn failed(version: u32, error: rusqlite::Error) -> DbError {
 
 /// `VACUUM INTO` writes a consistent snapshot, also of a live database
 /// (sqlite.org/lang_vacuum.html §2.1).
-fn backup(conn: &Connection, path: &Path, version: u32) -> Result<PathBuf, DbError> {
-    let target = backup_path(path, &format!("v{version}"))?;
+pub fn copy(conn: &Connection, path: &Path, label: &str) -> Result<PathBuf, DbError> {
+    let target = backup_path(path, label)?;
     let name = target.to_str().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidFilename, "backup path is not Unicode")
     })?;

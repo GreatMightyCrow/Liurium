@@ -22,6 +22,10 @@ const accentTokens = [
   "--color-accent-text",
 ];
 const statusTokens = ["--color-success", "--color-warning", "--color-danger"];
+const agentColors = ["blue", "violet", "cyan"].map(
+  (tone) => `--color-agent-${tone}`,
+);
+const agentTokens = agentColors.flatMap((name) => [name, `${name}-muted`]);
 
 interface Block {
   /** The block's attribute selectors, for example `{ mode: "light", base: "cool" }`. */
@@ -134,7 +138,12 @@ const surfaces = [
 describe("theme blocks", () => {
   test("the default defines every color group", () => {
     const defaults = hexColors(block({}).body);
-    for (const name of [...baseTokens, ...accentTokens, ...statusTokens]) {
+    for (const name of [
+      ...baseTokens,
+      ...accentTokens,
+      ...statusTokens,
+      ...agentTokens,
+    ]) {
       expect(defaults.has(name), name).toBe(true);
     }
   });
@@ -144,7 +153,10 @@ describe("theme blocks", () => {
     [{ base: "cool" }, baseTokens],
     [{ base: "graphite" }, baseTokens],
     [{ accent: "mint" }, accentTokens],
-    [{ mode: "light" }, [...baseTokens, ...accentTokens, ...statusTokens]],
+    [
+      { mode: "light" },
+      [...baseTokens, ...accentTokens, ...statusTokens, ...agentTokens],
+    ],
     [{ mode: "light", base: "cool" }, baseTokens],
     [{ mode: "light", base: "graphite" }, baseTokens],
     [{ mode: "light", accent: "mint" }, accentTokens],
@@ -235,6 +247,9 @@ describe.each(
     ["--color-on-accent", "--color-accent"],
     ["--color-on-accent", "--color-accent-hover"],
     ["--color-on-danger", "--color-danger"],
+    // `--color-message-own` is the border's tone.
+    ["--color-text", "--color-border"],
+    ...agentColors.map((name) => [name, `${name}-muted`]),
   ])("text %s on %s reaches 4.5:1", (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });

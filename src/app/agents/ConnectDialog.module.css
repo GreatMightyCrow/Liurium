@@ -1,0 +1,48 @@
+@layer components {
+  .programs {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .program {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .name {
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  /* The border only shows in contrast themes, which drop the background. */
+  .copy {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    padding: var(--space-3);
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  /* Wraps instead of scrolling, so the whole line can be checked before pasting. */
+  .code {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    /* One line sits level with the button. */
+    padding-block: var(--space-1);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

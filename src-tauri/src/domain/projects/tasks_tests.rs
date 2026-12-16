@@ -66,6 +66,11 @@ fn id_of(project: &Project, title: &str) -> String {
         .clone()
 }
 
+/// The version of a task as it is now.
+fn now(project: &Project, task: &str) -> i64 {
+    project.task_detail(task).expect("detail").task.updated_ms
+}
+
 fn add_tasks(project: &Project, column: &str, names: &[&str]) {
     for name in names {
         project.create_task(column, fields(name)).expect("created");
@@ -250,6 +255,7 @@ fn a_task_keeps_all_its_fields_and_only_its_detail_holds_the_text() {
     project
         .update_task(
             &task.id,
+            now(&project, &task.id),
             TaskFields {
                 priority: Priority::Low,
                 ..fields("Water")
@@ -378,6 +384,7 @@ fn the_trash_keeps_a_task_until_it_is_deleted_from_there() {
     project
         .update_task(
             &a,
+            now(&project, &a),
             TaskFields {
                 tags: vec!["kept".to_owned()],
                 notes: vec!["Plan.md".to_owned()],
@@ -399,7 +406,7 @@ fn the_trash_keeps_a_task_until_it_is_deleted_from_there() {
 
     // In the trash it cannot be edited, moved, or trashed again.
     assert!(matches!(
-        project.update_task(&a, fields("X")),
+        project.update_task(&a, now(&project, &a), fields("X")),
         Err(TaskError::NotFound)
     ));
     assert!(matches!(
@@ -532,7 +539,7 @@ fn input_outside_the_rules_is_refused_and_changes_nothing() {
             "{title:?}"
         );
         assert!(
-            is_invalid(project.update_task(&kept, fields(title))),
+            is_invalid(project.update_task(&kept, now(&project, &kept), fields(title))),
             "{title:?}"
         );
     }
@@ -806,6 +813,7 @@ fn a_note_link_must_be_a_note_of_the_tree_when_it_is_made() {
     project
         .update_task(
             &task,
+            now(&project, &task),
             TaskFields {
                 priority: Priority::High,
                 ..with("Ideas/Plan.md")
@@ -823,7 +831,7 @@ fn a_note_link_must_be_a_note_of_the_tree_when_it_is_made() {
     };
     assert_eq!(
         project
-            .update_task(&task, many)
+            .update_task(&task, now(&project, &task), many)
             .expect("the same note counts once")
             .columns[0]
             .tasks[0]
@@ -992,7 +1000,7 @@ fn an_older_project_gains_tasks_after_a_backup_and_keeps_its_data() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
     assert_eq!(version, 2);
-    assert_eq!(current(Kind::Project), 3);
+    assert_eq!(current(Kind::Project), 4);
 }
 
 #[test]
@@ -1008,6 +1016,18 @@ fn a_write_protected_older_project_shows_no_tasks_and_stays_as_it_is() {
     assert!(opened.read_only);
     assert!(opened.task_board().expect("board").columns.is_empty());
     assert!(opened.trashed_tasks().expect("trash").is_empty());
+    assert_eq!(opened.task_title("x").expect("title"), None);
+    let (posts, _) = opened
+        .posts(posts::Part::Newest, posts::About::Anything, 10, None)
+        .expect("posts");
+    assert!(posts.is_empty());
+    assert!(
+        opened
+            .agent_changes(posts::About::Anything, 10)
+            .expect("changes")
+            .is_empty()
+    );
+    assert!(opened.threads(10).expect("threads").is_empty());
     assert!(
         opened
             .tasks_with_description("text")
@@ -1020,4 +1040,36 @@ fn a_write_protected_older_project_shows_no_tasks_and_stays_as_it_is() {
         .expect("nothing to follow");
     drop(opened);
     before.assert_unchanged(&old.database());
+}
+
+#[test]
+fn a_task_changed_meanwhile_is_not_overwritten() {
+    let dir = temp_dir();
+    let app = app(dir.path());
+    let project = fresh(dir.path(), &app);
+    add_tasks(&project, "todo", &["A"]);
+    let a = id_of(&project, "A");
+    let seen = now(&project, &a);
+
+    project
+        .update_task(&a, seen, fields("First"))
+        .expect("first");
+    let after = now(&project, &a);
+    // Also within the same millisecond.
+    assert!(after > seen);
+    assert!(matches!(
+        project.update_task(&a, seen, fields("Second")),
+        Err(TaskError::Changed)
+    ));
+    assert_eq!(titles(&project, 0), ["First"]);
+
+    // Moving to another column is a change, a place in the same one is not.
+    add_tasks(&project, "todo", &["B"]);
+    project.move_task(&a, "todo", 1).expect("down");
+    assert_eq!(now(&project, &a), after);
+    project.move_task(&a, "doing", 0).expect("moved");
+    assert!(now(&project, &a) > after);
+    project
+        .update_task(&a, now(&project, &a), fields("Second"))
+        .expect("from what is there now");
 }

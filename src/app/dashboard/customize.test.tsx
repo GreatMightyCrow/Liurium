@@ -30,6 +30,7 @@ import { dashboardWidgets } from "./widgets";
 vi.mock("../../lib/ipc/commands", () => ({
   listNotes: vi.fn(),
   waitNoteChanges: vi.fn(),
+  waitAgentTasks: vi.fn(() => new Promise(() => undefined)),
   checkNoteChanges: vi.fn(() => Promise.resolve()),
   getCurrentProject: vi.fn(),
   taskBoard: vi.fn(),

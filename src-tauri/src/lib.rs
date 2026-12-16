@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use commands::{
     Preferences, Startup, Workspace,
-    meeting::{Meeting, Reception},
+    meeting::{Meeting, PATIENCE, Reception},
 };
 use tauri::{App, Manager};
 
@@ -94,7 +94,10 @@ pub fn run() {
             commands::agents::agent_availability,
             commands::meeting::meeting_view,
             commands::meeting::wait_meeting,
-            commands::meeting::allow_agents
+            commands::meeting::allow_agents,
+            commands::meeting_work::chat_room,
+            commands::meeting_work::chat_write,
+            commands::meeting_work::wait_agent_tasks
         ])
         // Reachable from the page without a permission, so it is reviewed like a command:
         // only images the walk listed, in the open project (M3-013).
@@ -142,6 +145,7 @@ fn open_meeting(app_dir: Option<PathBuf>, workspace: Workspace) -> Meeting {
     let host = std::sync::Arc::new(Reception {
         workspace,
         guests: guests.clone(),
+        patience: PATIENCE,
     });
     let opened = app_dir.and_then(|dir| {
         let helper = std::env::current_exe().ok()?;

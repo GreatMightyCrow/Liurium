@@ -19,7 +19,7 @@ use tokio::{
 
 use super::{
     Guest, Guests, Host,
-    guests::MAX_GUESTS,
+    guests::{MAX_CHANGES, MAX_GUESTS, Taken},
     helper::{Link, speak},
     protocol::{self, Answer, Call, DOOR_FILE, Door, Hello, Welcome, Who},
     server::Server,
@@ -351,8 +351,104 @@ fn names_are_one_short_line_whatever_a_program_sends() {
     let odd = guests.enter(odd).expect("a place");
     assert_eq!(odd.guest.who.name, "ClaudeedoC");
     assert_eq!(odd.guest.who.version.chars().count(), 60);
-    let none = guests.enter(who("\u{200F}\t")).expect("a place");
-    assert_eq!(none.guest.who.name, "Unnamed agent");
+    // Nobody is called like the user, also not with signs that show nothing.
+    for name in [
+        "\u{200F}\t",
+        "You",
+        " yOu ",
+        "Y\u{200B}ou",
+        "user",
+        "The User",
+        "Liurium",
+    ] {
+        let place = guests.enter(who(name)).expect("a place");
+        assert_eq!(place.guest.who.name, "Unnamed agent", "{name:?}");
+    }
+}
+
+#[test]
+fn agents_of_one_name_are_told_apart_until_they_leave() {
+    let guests = Guests::default();
+    let names = |among: &[&super::guests::Place]| -> Vec<String> {
+        let (mut here, _) = guests.all();
+        here.retain(|guest| among.iter().any(|place| place.guest.id == guest.id));
+        guests.name_apart(&mut here);
+        here.into_iter().map(|guest| guest.who.name).collect()
+    };
+    let elsewhere = guests.enter(who("Codex")).expect("a place");
+    assert_eq!(names(&[&elsewhere]), ["Codex"]);
+    let first = guests.enter(who("Codex")).expect("a place");
+    let second = guests.enter(who("Codex")).expect("a place");
+    // One in another project does not count.
+    assert_eq!(names(&[&first, &second]), ["Codex", "Codex 2"]);
+    drop(first);
+    let third = guests.enter(who("Codex")).expect("a place");
+    let posing = guests.enter(who("Codex 2")).expect("a place");
+    assert_eq!(
+        names(&[&second, &third, &posing]),
+        ["Codex 2", "Codex", "Codex 2 2"]
+    );
+}
+
+#[test]
+fn a_task_is_taken_by_one_agent_until_it_leaves() {
+    let guests = Guests::default();
+    let one = guests.enter(who("Claude Code")).expect("a place");
+    let other = guests.enter(who("Codex")).expect("a place");
+    let task = |project: &str, task: &str| Taken {
+        project: project.to_owned(),
+        task: task.to_owned(),
+    };
+    assert_eq!(guests.take(one.guest.id, task("p", "a")), Ok(()));
+    assert_eq!(guests.take(one.guest.id, task("p", "a")), Ok(()));
+    assert_eq!(
+        guests.take(other.guest.id, task("p", "a")),
+        Err(one.guest.id)
+    );
+    // A copied project has tasks of the same ids.
+    assert_eq!(guests.take(other.guest.id, task("copy", "a")), Ok(()));
+    // Another one instead of the first.
+    assert_eq!(guests.take(one.guest.id, task("p", "b")), Ok(()));
+    assert_eq!(guests.take(other.guest.id, task("p", "a")), Ok(()));
+    drop(one);
+    assert_eq!(guests.take(other.guest.id, task("p", "b")), Ok(()));
+    assert_eq!(guests.give_back(other.guest.id), Some(task("p", "b")));
+    assert_eq!(guests.give_back(other.guest.id), None);
+}
+
+#[test]
+fn an_agent_may_change_so_much_within_a_minute() {
+    let guests = Guests::default();
+    let one = guests.enter(who("Claude Code")).expect("a place");
+    let other = guests.enter(who("Codex")).expect("a place");
+    let start = Instant::now();
+    let at = |seconds: u64| start + Duration::from_secs(seconds);
+    assert!(guests.may_change(one.guest.id, start));
+    for _ in 1..MAX_CHANGES {
+        assert!(guests.may_change(one.guest.id, at(30)));
+    }
+    assert!(!guests.may_change(one.guest.id, at(59)));
+    assert!(guests.may_change(other.guest.id, at(59)));
+    // Only the first one is a minute ago.
+    assert!(guests.may_change(one.guest.id, at(60)));
+    assert!(!guests.may_change(one.guest.id, at(60)));
+    assert!(guests.may_change(one.guest.id, at(90)));
+    let gone = one.guest.id;
+    drop(one);
+    assert!(!guests.may_change(gone, at(200)));
+}
+
+#[test]
+fn what_an_agent_says_it_does_is_one_short_line() {
+    let guests = Guests::default();
+    let one = guests.enter(who("Claude Code")).expect("a place");
+    let says = || guests.all().0[0].activity.clone();
+    guests.say(one.guest.id, " Reading\n the \u{202E}limiter ");
+    assert_eq!(says().as_deref(), Some("Reading the limiter"));
+    guests.say(one.guest.id, &"x".repeat(500));
+    assert_eq!(says().map(|text| text.len()), Some(120));
+    guests.say(one.guest.id, " \n");
+    assert_eq!(says(), None);
 }
 
 #[test]
@@ -586,11 +682,20 @@ fn a_slow_call_holds_up_no_other() {
 }
 
 #[test]
-fn every_tool_is_described_and_changes_nothing() {
+fn every_tool_is_described_and_says_whether_it_changes_something() {
     let mut names = Vec::new();
+    let mut reading = Vec::new();
     for tool in tools::list() {
         let name = tool["name"].as_str().expect("name").to_owned();
-        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{name}");
+        if tool["annotations"]["readOnlyHint"] == true {
+            reading.push(name.clone());
+        }
+        // Only this one cannot be undone.
+        assert_eq!(
+            tool["annotations"]["destructiveHint"],
+            name == "delete_column",
+            "{name}"
+        );
         assert_eq!(tool["inputSchema"]["additionalProperties"], false, "{name}");
         let described = tool["description"].as_str().expect("description");
         assert!(!described.is_empty() && described.len() <= 4096, "{name}");
@@ -600,6 +705,26 @@ fn every_tool_is_described_and_changes_nothing() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), count);
+    reading.sort();
+    assert_eq!(
+        reading,
+        [
+            "list_notes",
+            "list_tags",
+            "list_tasks",
+            "note_links",
+            "project_info",
+            "read_note",
+            "read_posts",
+            "read_task",
+            "search_notes",
+            "wait_for_news",
+        ]
+    );
     // Codex wants the start to stand alone; Claude Code cuts at 4096.
-    assert!(tools::INSTRUCTIONS.chars().count() <= 512);
+    assert!(tools::INSTRUCTIONS.len() <= 4096);
+    let start: String = tools::INSTRUCTIONS.chars().take(512).collect();
+    for needed in ["project_info", "take_task", "write_post", "byUser"] {
+        assert!(start.contains(needed), "{needed}: {start}");
+    }
 }

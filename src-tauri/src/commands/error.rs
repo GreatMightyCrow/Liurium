@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::domain::projects::{ProjectError, tasks::TaskError};
+use crate::domain::projects::{ProjectError, posts::PostError, tasks::TaskError};
 use crate::storage::{
     db::DbError,
     fs::{FsError, PathRule},
@@ -76,6 +76,10 @@ pub enum CommandError {
     TaskLimit,
     /// The column still holds tasks, or is the last one (M4-003).
     ColumnInUse,
+    /// A post that is empty, too long, or has control characters (M5-014).
+    InvalidPost,
+    /// Agents wrote as many posts as a project may hold (M5-014).
+    TooManyPosts,
     /// Nothing the user can act on.
     Internal,
 }
@@ -125,8 +129,20 @@ impl From<TaskError> for CommandError {
             TaskError::Invalid => Self::InvalidTask,
             TaskError::InvalidColumnName => Self::InvalidName,
             TaskError::InvalidTag => Self::InvalidTag,
+            TaskError::Changed => Self::Changed,
             TaskError::Limit => Self::TaskLimit,
             TaskError::ColumnInUse => Self::ColumnInUse,
+        }
+    }
+}
+
+impl From<PostError> for CommandError {
+    fn from(error: PostError) -> Self {
+        match error {
+            PostError::Project(error) => error.into(),
+            PostError::NoTask => Self::NotFound,
+            PostError::Invalid => Self::InvalidPost,
+            PostError::Full => Self::TooManyPosts,
         }
     }
 }

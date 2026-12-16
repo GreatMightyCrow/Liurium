@@ -1,6 +1,7 @@
 //! The meeting place for outside agents (M5-012, ADR-0026): the switch and the list of
-//! agents for the page, and the tools the agents call. Every call is checked anew: the
-//! agent's folder has to lie in the open project, and the project's switch has to be on.
+//! agents for the page, and the tools that read. Every call is checked anew: the agent's
+//! folder has to lie in the open project, and the project's switch has to be on. What
+//! agents may change is in `meeting_work`.
 
 use std::{
     path::Path,
@@ -24,6 +25,7 @@ use crate::domain::{
     },
     projects::{
         self,
+        posts::TaskName,
         tasks::{Priority, Task},
     },
 };
@@ -82,6 +84,10 @@ pub struct MeetingAgent {
     pub last_tool: Option<String>,
     #[cfg_attr(test, ts(type = "number | null"))]
     pub last_ms: Option<i64>,
+    /// The task it has taken, while that is on the board.
+    pub task: Option<TaskName>,
+    /// What it says it is doing. Its own words, untrusted and unchecked.
+    pub activity: Option<String>,
 }
 
 fn millis(time: SystemTime) -> i64 {
@@ -102,7 +108,20 @@ impl Workspace {
     fn guests_in(&self, root: &ProjectRoot, guests: &Guests) -> (Vec<Guest>, u64) {
         let (mut all, revision) = guests.all();
         all.retain(|guest| works_in(root, &guest.who.folder));
+        guests.name_apart(&mut all);
         (all, revision)
+    }
+
+    /// The task an agent has taken in the open project, while it is on the board.
+    fn taken(&self, project: &str, guest: &Guest) -> Result<Option<TaskName>, CommandError> {
+        let Some(taken) = guest.taken.as_ref().filter(|one| one.project == project) else {
+            return Ok(None);
+        };
+        let title = self.with_open_project(|open| Ok(open.task_title(&taken.task)?))?;
+        Ok(title.map(|title| TaskName {
+            id: taken.task.clone(),
+            title,
+        }))
     }
 
     pub fn meeting_view(&self, meeting: &Meeting) -> Result<MeetingView, CommandError> {
@@ -112,23 +131,25 @@ impl Workspace {
         let allowed = projects::agents_allowed(&self.app()?, &id)?;
         let name = self.with_open_project(|project| Ok(project.name.clone()))?;
         let (guests, revision) = self.guests_in(&root, &meeting.guests);
+        let mut agents = Vec::new();
+        for guest in guests.into_iter().filter(|_| allowed) {
+            agents.push(MeetingAgent {
+                id: guest.id,
+                task: self.taken(&id, &guest)?,
+                name: guest.who.name,
+                version: guest.who.version,
+                since_ms: millis(guest.since),
+                last_ms: guest.last.as_ref().map(|(_, at)| millis(*at)),
+                last_tool: guest.last.map(|(tool, _)| tool),
+                activity: guest.activity,
+            });
+        }
         Ok(MeetingView::Ready {
             project: id,
             name,
             allowed,
             helper: meeting.helper.clone(),
-            agents: guests
-                .into_iter()
-                .filter(|_| allowed)
-                .map(|guest| MeetingAgent {
-                    id: guest.id,
-                    name: guest.who.name,
-                    version: guest.who.version,
-                    since_ms: millis(guest.since),
-                    last_ms: guest.last.as_ref().map(|(_, at)| millis(*at)),
-                    last_tool: guest.last.map(|(tool, _)| tool),
-                })
-                .collect(),
+            agents,
             revision,
         })
     }
@@ -145,7 +166,7 @@ impl Workspace {
     }
 
     /// The open project, if this agent may work with it now.
-    fn admit(&self, folder: &Path) -> Result<(String, ProjectRoot), String> {
+    pub(super) fn admit(&self, folder: &Path) -> Result<(String, ProjectRoot), String> {
         let open = self.open_root().map_err(|error| sentence(&error))?;
         let (id, root) = open.ok_or(NO_PROJECT)?;
         // First, so an agent from elsewhere does not even learn about the switch.
@@ -182,13 +203,35 @@ fn sentence(error: &CommandError) -> String {
         CommandError::NotUtf8 => "The note is not UTF-8 text.",
         CommandError::TooLarge { .. } => "The note is too large for Liurium.",
         CommandError::Locked => "Another program holds the data. Try again.",
+        CommandError::OtherProject => OTHER_FOLDER,
+        CommandError::ReadOnly => "The project is write-protected. Nothing was changed.",
+        CommandError::DiskFull => "The disk is full. Nothing was changed.",
+        CommandError::Changed => {
+            "The task was changed meanwhile, so nothing was overwritten. Read it again and \
+             use its new version."
+        }
+        CommandError::InvalidTask => {
+            "A title needs 1 to 500 characters in one line, a date looks like 2027-03-31."
+        }
+        CommandError::InvalidTag => {
+            "A tag may hold letters, digits, - _ and /, and not only digits."
+        }
+        CommandError::InvalidName => "A column's name needs 1 to 200 characters in one line.",
+        CommandError::TaskLimit => "There are too many tasks, columns, tags, or linked notes.",
+        CommandError::ColumnInUse => {
+            "The column still holds tasks, or is the last one. Nothing was deleted."
+        }
+        CommandError::InvalidPost => "A post needs some text, at most 64 KiB.",
+        CommandError::TooManyPosts => {
+            "The project's conversation is full. Tell the user; nothing was written."
+        }
         _ => "Liurium could not do this.",
     }
     .to_owned()
 }
 
 /// Everything that can go wrong in a tool ends as a sentence for the agent.
-struct Refusal(String);
+pub(super) struct Refusal(pub(super) String);
 
 impl From<CommandError> for Refusal {
     fn from(error: CommandError) -> Self {
@@ -203,7 +246,7 @@ impl From<serde_json::Error> for Refusal {
     }
 }
 
-fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, Refusal> {
+pub(super) fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, Refusal> {
     Ok(serde_json::from_value(value)?)
 }
 
@@ -290,9 +333,16 @@ fn part(text: &str, from: usize) -> (String, Option<usize>) {
     (shown, more.then_some(end))
 }
 
-fn task_json(task: &Task, column: Option<&str>) -> Value {
+fn task_json(task: &Task, column: Option<&str>, here: &[Guest]) -> Value {
+    let holder = here.iter().find(|one| {
+        one.taken
+            .as_ref()
+            .is_some_and(|taken| taken.task == task.id)
+    });
     json!({
         "id": task.id,
+        "version": task.updated_ms,
+        "takenBy": holder.map(|one| &one.who.name),
         "title": task.title,
         "column": column,
         "priority": match task.priority {
@@ -336,7 +386,7 @@ impl Workspace {
 
     fn use_tool(
         &self,
-        root: &ProjectRoot,
+        (project, root): (&str, &ProjectRoot),
         here: &[Guest],
         guest: &Guest,
         tool: &str,
@@ -346,21 +396,29 @@ impl Workspace {
             "project_info" => {
                 let Nothing {} = arguments(given)?;
                 let name = self.with_open_project(|project| Ok(project.name.clone()))?;
-                let agents: Vec<Value> = here
-                    .iter()
-                    .map(|one| json!({ "name": one.who.name, "you": one.id == guest.id }))
-                    .collect();
+                let mut agents: Vec<Value> = Vec::new();
+                for one in here {
+                    agents.push(json!({
+                        "name": one.who.name,
+                        "you": one.id == guest.id,
+                        "task": self.taken(project, one)?,
+                        "saysItIsDoing": one.activity,
+                    }));
+                }
                 json!({ "project": name, "agents": agents })
             }
             "list_tasks" => {
                 let ListTasks { trash, from } = arguments(given)?;
                 let board = self.task_board()?;
-                let columns: Vec<&str> =
-                    board.columns.iter().map(|one| one.name.as_str()).collect();
+                let columns: Vec<Value> = board
+                    .columns
+                    .iter()
+                    .map(|one| json!({ "id": one.id, "name": one.name }))
+                    .collect();
                 let tasks = if trash {
                     self.trashed_tasks()?
                         .iter()
-                        .map(|task| task_json(task, None))
+                        .map(|task| task_json(task, None, here))
                         .collect()
                 } else {
                     board
@@ -370,7 +428,7 @@ impl Workspace {
                             column
                                 .tasks
                                 .iter()
-                                .map(|task| task_json(task, Some(&column.name)))
+                                .map(|task| task_json(task, Some(&column.name), here))
                         })
                         .collect()
                 };
@@ -383,7 +441,7 @@ impl Workspace {
                 let column = board.columns.iter().find(|one| one.id == detail.column);
                 let (description, next) = part(&detail.description, from);
                 json!({
-                    "task": task_json(&detail.task, column.map(|one| one.name.as_str())),
+                    "task": task_json(&detail.task, column.map(|one| one.name.as_str()), here),
                     "inTrash": detail.task.trashed_ms.is_some(),
                     "description": description,
                     "next": next,
@@ -478,16 +536,32 @@ impl Workspace {
 pub struct Reception {
     pub workspace: Workspace,
     pub guests: Guests,
+    /// How long `wait_for_news` waits at most.
+    pub patience: Duration,
 }
+
+/// For `Reception::patience`. Codex ends a call after 60 seconds.
+pub const PATIENCE: Duration = Duration::from_secs(50);
 
 impl Host for Reception {
     fn call(&self, guest: &Guest, tool: &str, arguments: Value) -> Result<String, String> {
         let (id, root) = self.workspace.admit(&guest.who.folder)?;
         let (here, _) = self.workspace.guests_in(&root, &self.guests);
-        let answer = self
-            .workspace
-            .use_tool(&root, &here, guest, tool, arguments)
+        // Under the name the others know. Gone already: nobody waits for the answer.
+        let me = here
+            .iter()
+            .find(|one| one.id == guest.id)
+            .ok_or("Liurium could not do this.")?;
+        let wrote = self
+            .work(&id, &here, me, tool, arguments.clone())
             .map_err(|Refusal(why)| why)?;
+        let answer = match wrote {
+            Some(answer) => answer,
+            None => self
+                .workspace
+                .use_tool((&id, &root), &here, me, tool, arguments)
+                .map_err(|Refusal(why)| why)?,
+        };
         self.hand_over(&id, &guest.who.folder, answer.to_string())
     }
 }
@@ -530,7 +604,13 @@ pub async fn allow_agents(
     project: String,
     allowed: bool,
     workspace: State<'_, Workspace>,
+    meeting: State<'_, Meeting>,
 ) -> Result<(), CommandError> {
-    let workspace = workspace.inner().clone();
-    blocking(move || workspace.allow_agents(&project, allowed)).await
+    let (workspace, guests) = (workspace.inner().clone(), meeting.guests.clone());
+    blocking(move || {
+        workspace.allow_agents(&project, allowed)?;
+        guests.switched();
+        Ok(())
+    })
+    .await
 }
