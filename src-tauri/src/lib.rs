@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod commands;
 pub mod domain;
 #[cfg(feature = "e2e")]
@@ -81,7 +82,8 @@ pub fn run() {
             commands::tasks::create_column,
             commands::tasks::rename_column,
             commands::tasks::move_column,
-            commands::tasks::delete_column
+            commands::tasks::delete_column,
+            commands::agents::agent_availability
         ])
         // Reachable from the page without a permission, so it is reviewed like a command:
         // only images the walk listed, in the open project (M3-013).

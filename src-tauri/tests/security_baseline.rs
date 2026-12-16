@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 62] = [
+const REVIEWED_PERMISSIONS: [&str; 63] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -114,6 +114,8 @@ const REVIEWED_PERMISSIONS: [&str; 62] = [
     "allow-rename-column",
     "allow-move-column",
     "allow-delete-column",
+    // Agents (M5-006): no arguments; which agents could start, as fixed words only.
+    "allow-agent-availability",
 ];
 
 fn manifest_path(relative: &str) -> PathBuf {

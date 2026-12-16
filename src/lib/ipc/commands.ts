@@ -1,5 +1,6 @@
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import type { AddOutcome } from "./bindings/AddOutcome";
+import type { AgentStatus } from "./bindings/AgentStatus";
 import type { AppDataInfo } from "./bindings/AppDataInfo";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { CurrentProject } from "./bindings/CurrentProject";
@@ -69,6 +70,9 @@ export type {
   SettingsView,
   TagNotes,
 };
+export type { AgentProvider } from "./bindings/AgentProvider";
+export type { Availability as AgentAvailability } from "./bindings/AgentAvailability";
+export type { AgentStatus } from "./bindings/AgentStatus";
 export type { DataStatus } from "./bindings/DataStatus";
 export type { FrameStyle } from "./bindings/FrameStyle";
 export type { Mode } from "./bindings/Mode";
@@ -418,6 +422,11 @@ export function projectTags(): Promise<TagNotes[]> {
 /** The open project's notes, missing notes, tags and linked tasks as a graph. */
 export function noteGraph(): Promise<NoteGraph> {
   return call("note_graph");
+}
+
+/** Which coding agents could start now, and what is missing for the others. */
+export function agentAvailability(): Promise<AgentStatus[]> {
+  return call("agent_availability");
 }
 
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {

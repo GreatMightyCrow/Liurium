@@ -60,6 +60,7 @@ const COMMANDS: &[&str] = &[
     "rename_column",
     "move_column",
     "delete_column",
+    "agent_availability",
 ];
 
 fn main() {

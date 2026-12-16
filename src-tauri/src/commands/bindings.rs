@@ -10,6 +10,7 @@ use std::{
 
 use ts_rs::{Config, TS};
 
+use super::agents::AgentStatus;
 use super::closing::{CloseChoice, CloseOutcome, CloseQuestion, CloseReason};
 use super::data::AppDataInfo;
 use super::editor::{
@@ -26,6 +27,7 @@ use super::search::{NoteHit, ProjectHit, SearchExcerpt, SearchResults};
 use super::settings::SettingsView;
 use super::task_export::TaskExport;
 use super::{AppInfo, CommandError, DataStatus};
+use crate::agents::{AgentProvider, Availability};
 use crate::domain::dashboard::{DashboardLayout, DashboardLayoutView, WidgetPlace};
 use crate::domain::notes::graph::{GraphEdge, GraphNode, NoteGraph};
 use crate::domain::notes::properties::{Edit, Value};
@@ -116,6 +118,9 @@ fn typescript_bindings_match_the_rust_types() {
         output::<TaskExport>(&config),
         output::<TaskFields>(&config),
         output::<Priority>(&config),
+        output::<AgentStatus>(&config),
+        output::<AgentProvider>(&config),
+        output::<Availability>(&config),
     ];
     let update = std::env::var_os("UPDATE_BINDINGS").is_some();
 

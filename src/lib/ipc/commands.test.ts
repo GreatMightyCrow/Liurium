@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import {
+  agentAvailability,
   backlinksOf,
   checkNoteChanges,
   closeNote,
@@ -78,6 +79,7 @@ test.each([
   [openAppDataFolder, "open_app_data_folder"],
   [pruneBackups, "prune_backups"],
   [resetSyncWarnings, "reset_sync_warnings"],
+  [agentAvailability, "agent_availability"],
   [listNotes, "list_notes"],
 ] as const)(
   "the app data and notes commands send no arguments",

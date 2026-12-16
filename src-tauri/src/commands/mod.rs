@@ -2,6 +2,7 @@
 //! in `build.rs`, and granted in `capabilities/default.json`; `security_baseline.rs`
 //! fails when a registered command has no permission.
 
+pub mod agents;
 #[cfg(test)]
 mod bindings;
 pub mod changes;
