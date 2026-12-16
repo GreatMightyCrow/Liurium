@@ -61,6 +61,9 @@ const COMMANDS: &[&str] = &[
     "move_column",
     "delete_column",
     "agent_availability",
+    "meeting_view",
+    "wait_meeting",
+    "allow_agents",
 ];
 
 fn main() {

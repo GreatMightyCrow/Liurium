@@ -66,6 +66,9 @@
     "allow-rename-column",
     "allow-move-column",
     "allow-delete-column",
-    "allow-agent-availability"
+    "allow-agent-availability",
+    "allow-meeting-view",
+    "allow-wait-meeting",
+    "allow-allow-agents"
   ]
 }

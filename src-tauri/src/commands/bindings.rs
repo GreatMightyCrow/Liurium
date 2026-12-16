@@ -20,6 +20,7 @@ use super::links::{
     BacklinkLine, BacklinkSource, ImageSource, LinkCandidate, LinkTarget, NoteImage, NoteLink,
     NoteMarks, NoteMath, NoteTag, TagNotes,
 };
+use super::meeting::{MeetingAgent, MeetingView};
 use super::notes::{NoteEntry, NotesView, SkippedNotes};
 use super::projects::{AddOutcome, CurrentProject, ProjectEntry, ProjectInfo, ProjectStatus};
 use super::properties::{NoteProperties, PropertyField, PropertyKindChoice};
@@ -119,6 +120,8 @@ fn typescript_bindings_match_the_rust_types() {
         output::<TaskFields>(&config),
         output::<Priority>(&config),
         output::<AgentStatus>(&config),
+        output::<MeetingAgent>(&config),
+        output::<MeetingView>(&config),
         output::<AgentProvider>(&config),
         output::<Availability>(&config),
     ];

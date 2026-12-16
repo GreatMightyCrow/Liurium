@@ -21,6 +21,7 @@ import type { TaskFields } from "./bindings/TaskFields";
 import type { PropertyKindChoice } from "./bindings/PropertyKindChoice";
 import type { Value as PropertyValue } from "./bindings/PropertyValue";
 import type { TagNotes } from "./bindings/TagNotes";
+import type { MeetingView } from "./bindings/MeetingView";
 import type { NoteGraph } from "./bindings/NoteGraph";
 import type { NotesView } from "./bindings/NotesView";
 import type { CloseChoice } from "./bindings/CloseChoice";
@@ -74,6 +75,8 @@ export type { AgentProvider } from "./bindings/AgentProvider";
 export type { Availability as AgentAvailability } from "./bindings/AgentAvailability";
 export type { AgentStatus } from "./bindings/AgentStatus";
 export type { DataStatus } from "./bindings/DataStatus";
+export type { MeetingAgent } from "./bindings/MeetingAgent";
+export type { MeetingView } from "./bindings/MeetingView";
 export type { FrameStyle } from "./bindings/FrameStyle";
 export type { Mode } from "./bindings/Mode";
 export type { BacklinkLine } from "./bindings/BacklinkLine";
@@ -427,6 +430,21 @@ export function noteGraph(): Promise<NoteGraph> {
 /** Which coding agents could start now, and what is missing for the others. */
 export function agentAvailability(): Promise<AgentStatus[]> {
   return call("agent_availability");
+}
+
+/** The switch for outside agents and who is connected, for the open project. */
+export function meetingView(): Promise<MeetingView> {
+  return call("meeting_view");
+}
+
+/** Answers with the next revision once something changed, or after 30 seconds. */
+export function waitMeeting(seen: number): Promise<number> {
+  return call("wait_meeting", { seen });
+}
+
+/** `project` is the one the page shows; refused if another one is open by now. */
+export function allowAgents(project: string, allowed: boolean): Promise<void> {
+  return call("allow_agents", { project, allowed });
 }
 
 async function call<T>(command: string, args?: InvokeArgs): Promise<T> {

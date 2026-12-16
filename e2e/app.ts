@@ -2,6 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   type Browser,
@@ -250,7 +251,82 @@ async function startAgain(
   return code;
 }
 
+/** A coding agent's program as Liurium's helper sees it: MCP over stdin and stdout. */
+export interface Agent {
+  ask: (method: string, params?: object) => Promise<AgentAnswer>;
+  /** The text a tool answered with; prefixed with "Error: " if it refused. */
+  tool: (name: string, args?: object) => Promise<string>;
+  /** Closes the helper's input, as an agent's program does when it ends. */
+  leave: () => Promise<void>;
+}
+
+interface AgentAnswer {
+  id: number;
+  result?: {
+    protocolVersion?: string;
+    tools?: { name: string }[];
+    isError?: boolean;
+    content?: { text: string }[];
+  };
+}
+
+function startAgent(dataDir: string, folder: string): Agent {
+  const helper = spawn(APP, ["--agent-helper"], {
+    cwd: folder,
+    env: { ...process.env, LIURIUM_E2E_DATA_DIR: dataDir },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const exited = new Promise<void>((done) => {
+    helper.once("exit", () => {
+      done();
+    });
+  });
+  const waiting = new Map<number, (answer: AgentAnswer) => void>();
+  createInterface({ input: helper.stdout }).on("line", (line) => {
+    const answer = JSON.parse(line) as AgentAnswer;
+    waiting.get(answer.id)?.(answer);
+    waiting.delete(answer.id);
+  });
+  let last = 0;
+  const ask = async (method: string, params: object = {}) => {
+    last += 1;
+    const id = last;
+    const answer = new Promise<AgentAnswer>((done) => {
+      waiting.set(id, done);
+    });
+    helper.stdin.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
+    );
+    const given = await Promise.race([answer, sleep(15_000, null)]);
+    if (given === null) {
+      throw new Error(`the helper did not answer ${method}`);
+    }
+    return given;
+  };
+  return {
+    ask,
+    tool: async (name, args = {}) => {
+      const { result } = await ask("tools/call", { name, arguments: args });
+      const text = result?.content?.[0]?.text ?? "";
+      return result?.isError === false ? text : `Error: ${text}`;
+    },
+    leave: async () => {
+      helper.stdin.end();
+      const left = await Promise.race([
+        exited.then(() => true),
+        sleep(10_000, false),
+      ]);
+      if (!left) {
+        helper.kill();
+        throw new Error("the helper kept running after its input was closed");
+      }
+    },
+  };
+}
+
 interface App {
+  /** Starts the helper as an agent's program does, working in `folder` (M5-012). */
+  agent: (folder: string) => Agent;
   /**
    * Starts the app and returns its page; calling it again restarts the app
    * with the same data folder.
@@ -297,6 +373,7 @@ export const test = base.extend<{ app: App }>({
           running = await start(playwright, dataDir, options);
           return running.page;
         },
+        agent: (folder) => startAgent(dataDir, folder),
         stop: async () => {
           if (running !== undefined) {
             await stop(running);

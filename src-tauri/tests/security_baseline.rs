@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 63] = [
+const REVIEWED_PERMISSIONS: [&str; 66] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -116,6 +116,11 @@ const REVIEWED_PERMISSIONS: [&str; 63] = [
     "allow-delete-column",
     // Agents (M5-006): no arguments; which agents could start, as fixed words only.
     "allow-agent-availability",
+    // Agents outside Liurium (M5-012): who is connected, a wait of at most 30 seconds,
+    // and the switch of the open project, which has to be named.
+    "allow-meeting-view",
+    "allow-wait-meeting",
+    "allow-allow-agents",
 ];
 
 fn manifest_path(relative: &str) -> PathBuf {

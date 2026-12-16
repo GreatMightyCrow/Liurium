@@ -4,6 +4,7 @@ pub mod domain;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod frame;
+pub mod meeting;
 pub mod storage;
 #[cfg(test)]
 mod test_support;
@@ -12,8 +13,15 @@ mod window;
 
 use std::path::PathBuf;
 
-use commands::{Preferences, Startup, Workspace};
+use commands::{
+    Preferences, Startup, Workspace,
+    meeting::{Meeting, Reception},
+};
 use tauri::{App, Manager};
+
+/// The same as `identifier` in `tauri.conf.json`, for the helper, which runs without
+/// Tauri (M5-012).
+const IDENTIFIER: &str = "io.github.greatmightycrow.liurium";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -83,7 +91,10 @@ pub fn run() {
             commands::tasks::rename_column,
             commands::tasks::move_column,
             commands::tasks::delete_column,
-            commands::agents::agent_availability
+            commands::agents::agent_availability,
+            commands::meeting::meeting_view,
+            commands::meeting::wait_meeting,
+            commands::meeting::allow_agents
         ])
         // Reachable from the page without a permission, so it is reviewed like a command:
         // only images the walk listed, in the open project (M3-013).
@@ -100,12 +111,14 @@ pub fn run() {
             let app_dir = app_data_dir(app);
             let startup = Startup::open(app_dir.as_deref());
             let settings = startup.settings.settings;
-            app.manage(Workspace::new(
-                app_dir,
+            let workspace = Workspace::new(
+                app_dir.clone(),
                 &startup.data,
                 sync_roots(),
                 settings.startup,
-            ));
+            );
+            app.manage(open_meeting(app_dir, workspace.clone()));
+            app.manage(workspace);
             app.manage(Preferences::new(startup.settings.clone()));
             app.manage(startup);
             window::create_main_window(app.handle(), settings)
@@ -122,9 +135,58 @@ fn app_data_dir(app: &App) -> Option<PathBuf> {
     app.path().app_local_data_dir().ok()
 }
 
+/// Lets agents' programs in (M5-012). The app also runs when this fails; the page then
+/// says that no agent can connect.
+fn open_meeting(app_dir: Option<PathBuf>, workspace: Workspace) -> Meeting {
+    let guests = meeting::Guests::default();
+    let host = std::sync::Arc::new(Reception {
+        workspace,
+        guests: guests.clone(),
+    });
+    let opened = app_dir.and_then(|dir| {
+        let helper = std::env::current_exe().ok()?;
+        let entering = guests.clone();
+        // Inside the runtime, as the pipe needs it.
+        let server = tauri::async_runtime::block_on(async move {
+            meeting::server::Server::open(&dir, host, entering)
+        })
+        .ok()?;
+        tauri::async_runtime::spawn(server.run());
+        Some(helper.to_string_lossy().into_owned())
+    });
+    Meeting {
+        guests,
+        helper: opened,
+    }
+}
+
+/// `liurium.exe --agent-helper`, started by an agent's program (M5-012, ADR-0026).
+pub fn help_agent() {
+    meeting::helper::run(helper_app_dir());
+}
+
+/// The app data folder without Tauri; the same one as `app_data_dir`.
+fn helper_app_dir() -> Option<PathBuf> {
+    #[cfg(feature = "e2e")]
+    if let Some(dir) = e2e::data_dir() {
+        return Some(dir);
+    }
+    dirs::data_local_dir().map(|dir| dir.join(IDENTIFIER))
+}
+
 fn sync_roots() -> Vec<domain::sync::SyncRoot> {
     #[cfg(feature = "e2e")]
     return e2e::sync_roots();
     #[cfg(not(feature = "e2e"))]
     domain::sync::detect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_helper_looks_where_the_app_keeps_its_data() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("json");
+        assert_eq!(config["identifier"], super::IDENTIFIER);
+    }
 }

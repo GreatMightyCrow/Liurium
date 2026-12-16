@@ -8,6 +8,7 @@ import { Menu, MenuItem, MenuSeparator } from "../ui/Menu";
 import { useNotify } from "../ui/Notifications";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
+import { Switch } from "../ui/Switch";
 import { TextField } from "../ui/TextField";
 import styles from "./UiGallery.module.css";
 
@@ -23,6 +24,7 @@ function BrokenOnPurpose(): never {
 export default function UiGallery() {
   const notify = useNotify();
   const [broken, setBroken] = useState(false);
+  const [on, setOn] = useState(true);
   return (
     <>
       {broken && <BrokenOnPurpose />}
@@ -44,6 +46,20 @@ export default function UiGallery() {
             <Button variant="ghost" size="sm">
               More
             </Button>
+          </div>
+        </Card>
+
+        <Card title="Switches">
+          <div className={styles.row} data-testid="gallery-switches">
+            <span id="gallery-switch">Show word count</span>
+            <Switch labelledBy="gallery-switch" checked={on} onChange={setOn} />
+            <span id="gallery-switch-off">Disabled</span>
+            <Switch
+              labelledBy="gallery-switch-off"
+              checked={false}
+              onChange={nothing}
+              disabled
+            />
           </div>
         </Card>
 

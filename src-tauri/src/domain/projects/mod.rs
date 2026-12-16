@@ -307,6 +307,27 @@ pub fn reset_sync_warnings(app: &Connection) -> Result<usize, DbError> {
     )?)
 }
 
+/// Whether agents outside Liurium may work with the project (M5-012).
+pub fn agents_allowed(app: &Connection, id: &str) -> Result<bool, ProjectError> {
+    app.query_row(
+        "SELECT agents_allowed FROM projects WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or(ProjectError::Unknown)
+}
+
+pub fn allow_agents(app: &Connection, id: &str, allowed: bool) -> Result<(), ProjectError> {
+    match app.execute(
+        "UPDATE projects SET agents_allowed = ?2 WHERE id = ?1",
+        params![id, allowed],
+    )? {
+        0 => Err(ProjectError::Unknown),
+        _ => Ok(()),
+    }
+}
+
 fn load(root: ProjectRoot) -> Result<Project, ProjectError> {
     let dir = root
         .liurium_dir()?
@@ -420,9 +441,12 @@ fn register(app: &Connection, project: &Project) -> Result<(), ProjectError> {
             })));
         }
     }
+    // Agents were allowed in the folder it was in. Another folder starts switched off,
+    // because an id alone can come with a project from elsewhere (M5-012).
     app.execute(
         "INSERT INTO projects (id, path, name) VALUES (?1, ?2, ?3)
-         ON CONFLICT (id) DO UPDATE SET path = excluded.path, name = excluded.name",
+         ON CONFLICT (id) DO UPDATE SET path = excluded.path, name = excluded.name,
+         agents_allowed = iif(path = excluded.path, agents_allowed, 0)",
         params![project.id, project.root.display(), project.name],
     )?;
     Ok(())

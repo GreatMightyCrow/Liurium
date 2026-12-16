@@ -3,6 +3,7 @@ import {
   Folder,
   LayoutDashboard,
   ListChecks,
+  MessagesSquare,
   Search,
   Settings,
   Waypoints,
@@ -60,6 +61,13 @@ export const areas: readonly Area[] = [
     label: "Graph",
     icon: Waypoints,
     summary: "How the open project's notes, tags and tasks link.",
+    placement: "main",
+  },
+  {
+    path: "/agents",
+    label: "Agents",
+    icon: MessagesSquare,
+    summary: "Which agents work with the open project, and how they connect.",
     placement: "main",
   },
   {

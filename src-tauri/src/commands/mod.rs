@@ -14,6 +14,9 @@ mod error;
 pub mod graph;
 pub mod images;
 pub mod links;
+pub mod meeting;
+#[cfg(test)]
+mod meeting_tests;
 pub mod notes;
 pub mod organize;
 pub mod projects;

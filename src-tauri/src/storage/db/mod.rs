@@ -41,6 +41,7 @@ static APP_SCHEMA: Schema = Schema {
     migrations: &[
         include_str!("migrations/app/0001_projects_and_settings.sql"),
         include_str!("migrations/app/0002_sync_warning.sql"),
+        include_str!("migrations/app/0003_agents_allowed.sql"),
     ],
 };
 

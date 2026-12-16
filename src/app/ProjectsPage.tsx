@@ -31,6 +31,7 @@ import { Menu, MenuItem, MenuSeparator } from "../ui/Menu";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { TextField } from "../ui/TextField";
+import { ago } from "./ago";
 import { commandErrorMessage } from "./commandErrorMessage";
 import styles from "./ProjectsPage.module.css";
 
@@ -621,21 +622,6 @@ function FolderPath({
       )}
     </p>
   );
-}
-
-// English words to match the UI; the tooltip gives the full date in the system format.
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-function ago(date: Date, now: Date): string {
-  const minutes = Math.round((date.getTime() - now.getTime()) / 60000);
-  if (Math.abs(minutes) < 60) {
-    return relative.format(minutes, "minute");
-  }
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) {
-    return relative.format(hours, "hour");
-  }
-  return relative.format(Math.round(hours / 24), "day");
 }
 
 function When({ at }: { at: string }) {

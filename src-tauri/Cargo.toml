@@ -43,6 +43,12 @@ url = "2.5.8"
 # for tauri-build's resource step.
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
+# The meeting place for outside agents (M5-012, ADR-0026). All three are in the app
+# already through Tauri: the named pipe, the key of the pipe, and the same app data
+# folder as Tauri's, found without starting Tauri.
+tokio = { version = "1.54.0", default-features = false, features = ["io-util", "net", "rt", "sync", "time"] }
+getrandom = "0.4.3"
+dirs = "7.0.0"
 
 [features]
 # Test switches for the end-to-end build only (ADR-0019, M2-005): own app data folder

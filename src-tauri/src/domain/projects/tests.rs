@@ -973,3 +973,77 @@ fn a_write_protected_older_project_still_opens_and_stays_as_it_is() {
     drop(opened);
     before.assert_unchanged(&fixture.database());
 }
+
+#[test]
+fn agents_are_switched_off_until_they_are_allowed_and_again_after_removing() {
+    let dir = temp_dir();
+    let app = app(dir.path());
+    let garden = dir.path().join("Garden");
+    let notes = dir.path().join("Notes");
+    fs::create_dir(&garden).expect("folder");
+    fs::create_dir(&notes).expect("folder");
+    let id = add(&app, &garden).expect("added").id;
+    let other = add(&app, &notes).expect("added").id;
+    assert!(!agents_allowed(&app, &id).expect("switch"));
+
+    allow_agents(&app, &id, true).expect("on");
+    assert!(agents_allowed(&app, &id).expect("switch"));
+    assert!(!agents_allowed(&app, &other).expect("switch"));
+    // Adding or opening it again in its place changes nothing.
+    add(&app, &garden).expect("added");
+    open(&app, &id).expect("opened");
+    assert!(agents_allowed(&app, &id).expect("switch"));
+
+    remove(&app, &id).expect("removed");
+    assert!(matches!(
+        agents_allowed(&app, &id),
+        Err(ProjectError::Unknown)
+    ));
+    assert!(matches!(
+        allow_agents(&app, &id, true),
+        Err(ProjectError::Unknown)
+    ));
+    add(&app, &garden).expect("added");
+    assert!(!agents_allowed(&app, &id).expect("switch"));
+}
+
+// A project from elsewhere can carry an id this Liurium already knows.
+#[test]
+fn a_project_in_another_folder_starts_with_agents_switched_off() {
+    let dir = temp_dir();
+    let app = app(dir.path());
+    let first = dir.path().join("Garden");
+    fs::create_dir(&first).expect("folder");
+    let id = add(&app, &first).expect("added").id;
+
+    let second = dir.path().join("Moved");
+    allow_agents(&app, &id, true).expect("on");
+    fs::rename(&first, &second).expect("moved");
+    add(&app, &second).expect("added");
+    assert!(!agents_allowed(&app, &id).expect("switch"));
+
+    let third = dir.path().join("Moved again");
+    allow_agents(&app, &id, true).expect("on");
+    fs::rename(&second, &third).expect("moved");
+    locate(&app, &id, &third).expect("located");
+    assert!(!agents_allowed(&app, &id).expect("switch"));
+}
+
+#[test]
+fn a_registry_from_before_the_switch_has_agents_switched_off() {
+    let dir = temp_dir();
+    let garden = project(dir.path(), "Garden", current(Kind::Project));
+    let app_dir = dir.path().join("app");
+    fs::create_dir(&app_dir).expect("folder");
+    crate::test_support::liurium_database(&app_dir.join(db::APP_DB), db::Kind::App, 2)
+        .execute(
+            "INSERT INTO projects (id, path, name) VALUES (?1, ?2, 'Garden')",
+            [&garden.id, &garden.root.display().to_string()],
+        )
+        .expect("registry entry");
+
+    let app = db::open_app(&app_dir).expect("migrated").connection;
+    assert!(!agents_allowed(&app, &garden.id).expect("switch"));
+    allow_agents(&app, &garden.id, true).expect("on");
+    assert!(agents_allowed(&app, &garden.id).expect("switch"));
+}

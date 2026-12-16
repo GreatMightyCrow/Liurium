@@ -1,0 +1,605 @@
+use std::{
+    fs,
+    future::Future,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Condvar, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncWriteExt, BufReader},
+    net::windows::named_pipe::{ClientOptions, NamedPipeClient},
+    sync::mpsc,
+    time::timeout,
+};
+
+use super::{
+    Guest, Guests, Host,
+    guests::MAX_GUESTS,
+    helper::{Link, speak},
+    protocol::{self, Answer, Call, DOOR_FILE, Door, Hello, Welcome, Who},
+    server::Server,
+    tools,
+};
+use crate::test_support::temp_dir;
+
+const SOON: Duration = Duration::from_secs(10);
+
+fn run<T>(test: impl Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(test)
+}
+
+/// Says which agent called what; `slow` waits until it is let go, `no` refuses.
+#[derive(Default)]
+struct Echo {
+    calls: AtomicUsize,
+    let_go: (Mutex<bool>, Condvar),
+}
+
+impl Echo {
+    fn release(&self) {
+        *self.let_go.0.lock().expect("lock") = true;
+        self.let_go.1.notify_all();
+    }
+}
+
+impl Host for Echo {
+    fn call(&self, guest: &Guest, tool: &str, arguments: Value) -> Result<String, String> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        match tool {
+            "slow" => {
+                let gone = self.let_go.0.lock().expect("lock");
+                let (gone, _) = self
+                    .let_go
+                    .1
+                    .wait_timeout_while(gone, SOON, |gone| !*gone)
+                    .expect("lock");
+                drop(gone);
+                Ok("at last".to_owned())
+            }
+            "no" => Err("Not this one.".to_owned()),
+            "panic" => panic!("a tool that breaks"),
+            _ => Ok(format!("{} {tool} {arguments}", guest.who.name)),
+        }
+    }
+}
+
+struct House {
+    app: PathBuf,
+    host: Arc<Echo>,
+    guests: Guests,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl House {
+    fn open(app: &Path) -> Self {
+        let host = Arc::new(Echo::default());
+        let guests = Guests::default();
+        let server = Server::open(app, host.clone(), guests.clone()).expect("pipe");
+        Self {
+            app: app.to_owned(),
+            host,
+            guests,
+            server: tokio::spawn(async move {
+                server.run().await.ok();
+            }),
+        }
+    }
+
+    fn door(&self) -> Door {
+        Door::read(&self.app).expect("door file")
+    }
+
+    async fn until(&self, guests: usize) {
+        timeout(SOON, async {
+            while self.guests.all().0.len() != guests {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{:?}", self.guests.all()));
+    }
+}
+
+fn who(name: &str) -> Who {
+    Who {
+        folder: PathBuf::from(r"C:\Garden"),
+        name: name.to_owned(),
+        version: "1.0".to_owned(),
+    }
+}
+
+async fn knock(pipe: &str) -> NamedPipeClient {
+    timeout(SOON, async {
+        loop {
+            match ClientOptions::new().open(pipe) {
+                Ok(client) => return client,
+                // Every instance is taken until the server makes the next one.
+                Err(error) if error.raw_os_error() == Some(231) => {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+    })
+    .await
+    .expect("a free instance")
+}
+
+async fn enter(door: &Door, name: &str) -> (BufReader<NamedPipeClient>, Option<Welcome>) {
+    let mut client = knock(&door.pipe).await;
+    let hello = Hello {
+        key: door.key.clone(),
+        who: who(name),
+    };
+    protocol::write(&mut client, &hello).await.expect("hello");
+    let mut client = BufReader::new(client);
+    let welcome = timeout(SOON, protocol::read(&mut client, 4096))
+        .await
+        .expect("an answer in time")
+        .expect("readable");
+    (client, welcome)
+}
+
+#[test]
+fn a_line_is_read_whole_or_not_at_all() {
+    run(async {
+        let mut two = &b"[1]\n[2]\n"[..];
+        assert_eq!(
+            protocol::read::<Value>(&mut two, 8).await.expect("read"),
+            Some(json!([1]))
+        );
+        assert_eq!(
+            protocol::read::<Value>(&mut two, 8).await.expect("read"),
+            Some(json!([2]))
+        );
+        assert_eq!(
+            protocol::read::<Value>(&mut two, 8).await.expect("end"),
+            None
+        );
+
+        for bad in [&b"[1234567]\n"[..], b"[1]", b"nonsense\n"] {
+            let mut from = bad;
+            assert!(protocol::read::<Value>(&mut from, 8).await.is_err());
+        }
+    });
+}
+
+#[test]
+fn an_agent_with_the_key_is_let_in_and_answered() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let (mut client, welcome) = enter(&house.door(), "Claude Code").await;
+        assert_eq!(welcome, Some(Welcome::Come));
+        house.until(1).await;
+        let (guests, before) = house.guests.all();
+        assert_eq!(guests[0].who, who("Claude Code"));
+        assert_eq!(guests[0].last, None);
+
+        let call = Call {
+            id: 7,
+            tool: "look".to_owned(),
+            arguments: json!({ "a": 1 }),
+        };
+        protocol::write(&mut client, &call).await.expect("call");
+        let answer: Answer = protocol::read(&mut client, 4096)
+            .await
+            .expect("readable")
+            .expect("an answer");
+        assert_eq!(answer.id, 7);
+        assert_eq!(answer.result, Ok(r#"Claude Code look {"a":1}"#.to_owned()));
+        let (guests, after) = house.guests.all();
+        assert_eq!(guests[0].last.as_ref().expect("used").0, "look");
+        assert!(after > before);
+
+        drop(client);
+        house.until(0).await;
+    });
+}
+
+#[test]
+fn without_the_key_there_is_no_answer_and_no_place() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let real = house.door();
+        let mut close = real.key.clone();
+        let last = if close.ends_with('0') { '1' } else { '0' };
+        close.pop();
+        close.push(last);
+        for key in ["", "wrong", &close] {
+            let door = Door {
+                pipe: real.pipe.clone(),
+                key: key.to_owned(),
+            };
+            let mut client = knock(&door.pipe).await;
+            let hello = Hello {
+                key: door.key,
+                who: who("Stranger"),
+            };
+            protocol::write(&mut client, &hello).await.expect("hello");
+            // A call right behind it must not slip through either.
+            let call = Call {
+                id: 1,
+                tool: "look".to_owned(),
+                arguments: json!({}),
+            };
+            protocol::write(&mut client, &call).await.ok();
+            let mut client = BufReader::new(client);
+            let answer = timeout(SOON, protocol::read::<Value>(&mut client, 4096))
+                .await
+                .expect("closed in time");
+            assert!(!matches!(answer, Ok(Some(_))), "{answer:?}");
+        }
+        assert_eq!(house.host.calls.load(Ordering::Relaxed), 0);
+        assert_eq!(house.guests.all(), (Vec::new(), 0));
+    });
+}
+
+#[test]
+fn a_full_house_says_so_and_lets_the_next_one_in_when_someone_leaves() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let door = house.door();
+        let mut inside = Vec::new();
+        for number in 0..MAX_GUESTS {
+            let (client, welcome) = enter(&door, &format!("Agent {number}")).await;
+            assert_eq!(welcome, Some(Welcome::Come));
+            inside.push(client);
+        }
+        let (_, refused) = enter(&door, "One more").await;
+        assert!(matches!(refused, Some(Welcome::Refused(_))), "{refused:?}");
+
+        inside.pop();
+        house.until(MAX_GUESTS - 1).await;
+        let (_client, welcome) = enter(&door, "One more").await;
+        assert_eq!(welcome, Some(Welcome::Come));
+    });
+}
+
+#[test]
+fn programs_that_connect_and_vanish_or_send_rubbish_do_no_harm() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let door = house.door();
+        for number in 0..40 {
+            let mut client = knock(&door.pipe).await;
+            if number % 2 == 0 {
+                client.write_all(b"GET / HTTP/1.1\r\n\r\n").await.ok();
+            }
+        }
+        let (_client, welcome) = enter(&door, "Codex").await;
+        assert_eq!(welcome, Some(Welcome::Come));
+    });
+}
+
+#[test]
+fn a_program_that_says_nothing_or_never_ends_is_let_go() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let door = house.door();
+        let mut silent = BufReader::new(knock(&door.pipe).await);
+
+        let (mut endless, welcome) = enter(&door, "Endless").await;
+        assert_eq!(welcome, Some(Welcome::Come));
+        // More than a line may hold, and no end of it.
+        endless.write_all(&vec![b'x'; 300 * 1024]).await.ok();
+        house.until(0).await;
+
+        let end = timeout(SOON, protocol::read::<Value>(&mut silent, 4096))
+            .await
+            .expect("let go in time");
+        assert!(!matches!(end, Ok(Some(_))), "{end:?}");
+    });
+}
+
+#[test]
+fn a_second_server_cannot_take_a_pipe_that_is_in_use() {
+    let dir = temp_dir();
+    run(async {
+        // Another program already waits under the name this server is to use.
+        let door = Door {
+            pipe: format!(r"\\.\pipe\liurium-test-{}", std::process::id()),
+            key: "k".to_owned(),
+        };
+        let _other = tokio::net::windows::named_pipe::ServerOptions::new()
+            .create(&door.pipe)
+            .expect("the other program's pipe");
+        let host = Arc::new(Echo::default());
+        let opened = Server::open_at(door, dir.path(), host, Guests::default());
+        assert!(opened.is_err());
+        // And no helper is sent there.
+        assert!(Door::read(dir.path()).is_none());
+    });
+}
+
+#[test]
+fn every_start_has_a_new_pipe_and_key_and_leaves_one_file() {
+    let dir = temp_dir();
+    run(async {
+        let first = House::open(dir.path()).door();
+        let second = House::open(dir.path()).door();
+        assert_ne!(first.pipe, second.pipe);
+        assert_ne!(first.key, second.key);
+        assert_eq!(second.key.len(), 64);
+    });
+    let files: Vec<_> = fs::read_dir(dir.path())
+        .expect("folder")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(files, [DOOR_FILE]);
+}
+
+#[test]
+fn names_are_one_short_line_whatever_a_program_sends() {
+    let guests = Guests::default();
+    let mut odd = who("  Claude\n\u{202E}edoC\u{0} ");
+    odd.version = "9".repeat(500);
+    let odd = guests.enter(odd).expect("a place");
+    assert_eq!(odd.guest.who.name, "ClaudeedoC");
+    assert_eq!(odd.guest.who.version.chars().count(), 60);
+    let none = guests.enter(who("\u{200F}\t")).expect("a place");
+    assert_eq!(none.guest.who.name, "Unnamed agent");
+}
+
+#[test]
+fn waiting_ends_with_a_change_or_after_the_time() {
+    let guests = Guests::default();
+    let (_, seen) = guests.all();
+    assert_eq!(guests.wait(seen, Duration::from_millis(20)), seen);
+
+    let waiting = guests.clone();
+    let waiter = std::thread::spawn(move || waiting.wait(seen, SOON));
+    let started = Instant::now();
+    let place = guests.enter(who("Codex"));
+    assert_ne!(waiter.join().expect("waited"), seen);
+    assert!(started.elapsed() < SOON);
+    drop(place);
+}
+
+/// An agent's program talking to the helper.
+struct Talk {
+    lines: mpsc::Sender<String>,
+    answers: mpsc::UnboundedReceiver<Value>,
+    helper: tokio::task::JoinHandle<()>,
+}
+
+impl Talk {
+    fn start(app: Option<&Path>) -> Self {
+        let (lines, taken) = mpsc::channel(32);
+        let (out, answers) = mpsc::unbounded_channel();
+        let link = Link::new(app.map(Path::to_owned), PathBuf::from(r"C:\Garden"));
+        Self {
+            lines,
+            answers,
+            helper: tokio::spawn(speak(Arc::new(link), taken, out)),
+        }
+    }
+
+    async fn say(&self, line: &str) {
+        self.lines.send(line.to_owned()).await.expect("listening");
+    }
+
+    async fn answer(&mut self) -> Value {
+        timeout(SOON, self.answers.recv())
+            .await
+            .expect("an answer in time")
+            .expect("an answer")
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Value {
+        let message = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        self.say(&message.to_string()).await;
+        self.answer().await
+    }
+
+    async fn initialize(&mut self, version: &str) -> Value {
+        let client = json!({ "name": "codex-mcp-client", "title": "Codex", "version": "0.167" });
+        self.ask(
+            "initialize",
+            json!({ "protocolVersion": version, "clientInfo": client, "capabilities": {} }),
+        )
+        .await
+    }
+
+    /// The text of a tool's answer, and whether it is an error.
+    async fn tool(&mut self, name: &str) -> (String, bool) {
+        let answer = self.ask("tools/call", json!({ "name": name })).await;
+        let result = &answer["result"];
+        (
+            result["content"][0]["text"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{answer}"))
+                .to_owned(),
+            result["isError"].as_bool().expect("isError"),
+        )
+    }
+}
+
+#[test]
+fn the_helper_introduces_itself_and_the_agent() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let mut talk = Talk::start(Some(dir.path()));
+        // Claude Code tries this one first.
+        let unknown = talk.ask("server/discover", json!({})).await;
+        assert_eq!(unknown["error"]["code"], -32601);
+
+        let hello = talk.initialize("2025-06-18").await["result"].clone();
+        assert_eq!(hello["protocolVersion"], "2025-06-18");
+        assert_eq!(hello["serverInfo"]["name"], "liurium");
+        assert_eq!(hello["instructions"], tools::INSTRUCTIONS);
+        // Shown before it used any tool, under the name people know.
+        house.until(1).await;
+        assert_eq!(house.guests.all().0[0].who.name, "Codex");
+
+        // Without an id nobody waits for an answer.
+        talk.say(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+            .await;
+        assert_eq!(talk.ask("ping", json!({})).await["result"], json!({}));
+        let list = talk.ask("tools/list", json!({})).await;
+        assert_eq!(list["result"]["tools"], json!(tools::list()));
+        assert_eq!(talk.tool("look").await, ("Codex look {}".to_owned(), false));
+        assert_eq!(talk.tool("no").await, ("Not this one.".to_owned(), true));
+        assert!(talk.tool("panic").await.1);
+
+        let Talk { lines, helper, .. } = talk;
+        drop(lines);
+        timeout(SOON, helper).await.expect("ends").expect("clean");
+    });
+}
+
+#[test]
+fn an_unknown_version_is_offered_the_newest() {
+    run(async {
+        let mut talk = Talk::start(None);
+        let hello = talk.initialize("2031-01-01").await;
+        assert_eq!(hello["result"]["protocolVersion"], "2025-11-25");
+    });
+}
+
+#[test]
+fn rubbish_from_the_agents_program_is_answered_or_ignored() {
+    run(async {
+        let mut talk = Talk::start(None);
+        talk.say("not json").await;
+        assert_eq!(talk.answer().await["error"]["code"], -32700);
+        talk.say("[]").await;
+        talk.say(r#"{"id":4,"result":{}}"#).await;
+        let nameless = talk.ask("tools/call", json!({})).await;
+        assert_eq!(nameless["error"]["code"], -32602);
+    });
+}
+
+#[test]
+fn a_closed_liurium_is_told_to_the_agent() {
+    let dir = temp_dir();
+    run(async {
+        for app in [None, Some(dir.path())] {
+            let mut talk = Talk::start(app);
+            talk.initialize("2025-11-25").await;
+            let (text, failed) = talk.tool("look").await;
+            assert!(failed);
+            assert!(text.starts_with("Liurium is not running."), "{text}");
+        }
+        // The file of a Liurium that is gone leads nowhere.
+        let old = Door {
+            pipe: r"\\.\pipe\liurium-test-nobody".to_owned(),
+            key: "k".to_owned(),
+        };
+        fs::write(
+            dir.path().join(DOOR_FILE),
+            serde_json::to_vec(&old).expect("json"),
+        )
+        .expect("file");
+        let mut talk = Talk::start(Some(dir.path()));
+        assert!(
+            talk.tool("look")
+                .await
+                .0
+                .starts_with("Liurium is not running.")
+        );
+    });
+}
+
+#[test]
+fn the_helper_finds_liurium_again_after_a_restart() {
+    let dir = temp_dir();
+    let mut talk = None;
+    // A runtime of its own, so everything of this Liurium ends with it.
+    let outer = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let first = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let house = {
+        let _inside = first.enter();
+        House::open(dir.path())
+    };
+    outer.block_on(async {
+        let mut started = Talk::start(Some(dir.path()));
+        started.initialize("2025-11-25").await;
+        assert!(!started.tool("look").await.1);
+        // Still running when Liurium goes.
+        started
+            .say(r#"{"id":9,"method":"tools/call","params":{"name":"slow"}}"#)
+            .await;
+        while house.host.calls.load(Ordering::Relaxed) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        talk = Some(started);
+    });
+    house.server.abort();
+    house.host.release();
+    let host = house.host.clone();
+    drop(house);
+    first.shutdown_background();
+
+    outer.block_on(async {
+        let mut talk = talk.expect("started");
+        // Answered or told that it was closed, but never left waiting.
+        let last = talk.answer().await;
+        assert_eq!(last["id"], 9);
+        let house = House::open(dir.path());
+        // Time to notice the end, so the very first call already finds the new one.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(talk.tool("look").await, ("Codex look {}".to_owned(), false));
+        assert!(house.host.calls.load(Ordering::Relaxed) >= 1);
+        assert_eq!(host.calls.load(Ordering::Relaxed), 2);
+    });
+}
+
+#[test]
+fn a_slow_call_holds_up_no_other() {
+    let dir = temp_dir();
+    run(async {
+        let house = House::open(dir.path());
+        let mut talk = Talk::start(Some(dir.path()));
+        talk.initialize("2025-11-25").await;
+        talk.say(r#"{"id":"slow","method":"tools/call","params":{"name":"slow"}}"#)
+            .await;
+        assert_eq!(talk.tool("look").await, ("Codex look {}".to_owned(), false));
+        house.host.release();
+        let late = talk.answer().await;
+        assert_eq!(late["id"], "slow");
+        assert_eq!(late["result"]["content"][0]["text"], "at last");
+    });
+}
+
+#[test]
+fn every_tool_is_described_and_changes_nothing() {
+    let mut names = Vec::new();
+    for tool in tools::list() {
+        let name = tool["name"].as_str().expect("name").to_owned();
+        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{name}");
+        assert_eq!(tool["inputSchema"]["additionalProperties"], false, "{name}");
+        let described = tool["description"].as_str().expect("description");
+        assert!(!described.is_empty() && described.len() <= 4096, "{name}");
+        names.push(name);
+    }
+    let count = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), count);
+    // Codex wants the start to stand alone; Claude Code cuts at 4096.
+    assert!(tools::INSTRUCTIONS.chars().count() <= 512);
+}

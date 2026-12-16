@@ -1,0 +1,53 @@
+@layer components {
+  /* The line needs 3:1 against the surface, so it is the control border. */
+  .track {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: var(--space-6);
+    height: var(--size-icon-md);
+    padding-inline: var(--space-1);
+    border: var(--border-width) solid var(--color-border-control);
+    border-radius: var(--radius-capsule);
+    cursor: pointer;
+  }
+
+  .track[data-checked] {
+    justify-content: flex-end;
+    border-color: var(--color-accent-text);
+    background: var(--color-accent);
+  }
+
+  .track[data-disabled] {
+    opacity: var(--opacity-disabled);
+    cursor: default;
+  }
+
+  /* Its border is what contrast themes keep when they drop the background. */
+  .thumb {
+    width: var(--space-3);
+    height: var(--space-3);
+    border: var(--border-width) solid var(--color-text-secondary);
+    border-radius: 50%;
+    background: var(--color-text-secondary);
+  }
+
+  .thumb[data-checked] {
+    border-color: var(--color-on-accent);
+    background: var(--color-on-accent);
+  }
+
+  @media (forced-colors: active) {
+    .track[data-checked] {
+      forced-color-adjust: none;
+      border-color: var(--color-forced-selected);
+      background: var(--color-forced-selected);
+    }
+
+    .thumb[data-checked] {
+      forced-color-adjust: none;
+      border-color: var(--color-forced-on-selected);
+      background: var(--color-forced-on-selected);
+    }
+  }
+}

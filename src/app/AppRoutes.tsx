@@ -1,5 +1,6 @@
 import { type ComponentType, lazy, Suspense } from "react";
 import { Redirect, Route, Switch, useLocation } from "wouter";
+import { AgentsPage } from "./AgentsPage";
 import { areas } from "./areas";
 import { DashboardPage } from "./DashboardPage";
 import { GraphPage } from "./GraphPage";
@@ -20,6 +21,7 @@ const pages: Partial<Record<string, ComponentType>> = {
   "/search": SearchRoute,
   "/tasks": TasksPage,
   "/graph": GraphPage,
+  "/agents": AgentsPage,
   "/settings": SettingsPage,
 };
 
