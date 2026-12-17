@@ -4,11 +4,71 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+Nothing has been released yet. This section lists what the application can do today when built from source.
+
 ### Added
 
-- Tauri 2 application scaffold with React and TypeScript.
-- Security baseline: no Tauri permissions, strict Content Security Policy, frozen JavaScript prototypes, developer tools only in debug builds.
-- Lint, format, typecheck, and test tooling, run together with `pnpm check`.
-- Continuous integration on Windows.
-- Design tokens and CSS foundation: dark color palette, spacing, radius, shadow, and motion scales, with tests for color contrast and for raw values outside the tokens.
-- Bundled fonts Atkinson Hyperlegible Next (interface) and Atkinson Hyperlegible Mono (code), and a type scale.
+#### Projects
+
+- Add an existing folder as a project. Adding it writes only a `.liurium` folder into it.
+- Project list grouped by when a project was last opened; projects can be renamed, removed from the list without touching the folder, and located again after the folder was moved.
+- A copied project folder can be made a separate project.
+- One-time warning for projects inside a OneDrive or Dropbox folder.
+
+#### Notes
+
+- Notes are plain `.md` and `.markdown` files in the project folder, found in the background and shown in a folder tree.
+- Editor with automatic saving. A note that changed on disk is never overwritten silently: Liurium asks whether to keep both versions, keep yours, or load the one on disk.
+- Live preview that shows formatted text and brings the Markdown marks back at the cursor, and a source view.
+- Create, rename, move, and delete notes and folders, also by dragging. Deleted items go to a trash folder inside the project.
+- Wikilinks and Markdown links between notes, with suggestions after `[[`, a question for ambiguous links, and an offer to create missing notes.
+- Backlinks with the line around each link.
+- Tags and aliases from text and front matter, and a tab to browse notes by tag.
+- Front matter as an editable properties box.
+- Tables edited in their cells, and foldable callouts.
+- Local images including SVG, math formulas (KaTeX), and Mermaid diagrams. Remote images are never requested.
+- Web and mail links open in the browser or mail program. A link whose text shows a different address asks first.
+- Changes made by other programs show up by themselves.
+
+#### Search
+
+- Full-text search through the open project's notes, with the matching line shown. It finds parts of words and ignores case and accents. `Ctrl + Shift + F` opens it from anywhere.
+
+#### Tasks
+
+- Board per project with own columns, priority, due date, tags, and links to notes.
+- Cards move by dragging or with the keyboard. Deleted tasks go to a trash and can be restored.
+- Filters by text, tag, priority, and due date.
+- Export of all tasks to one Markdown file.
+
+#### Dashboard
+
+- Start page with recently edited notes, due tasks, the board at a glance, and recent projects. Widgets can be hidden and reordered.
+
+#### Graph
+
+- Graph of a project's notes, tags, and tasks, with filters by text, folder, tag, and distance.
+- Local graph beside a note.
+
+#### Agents
+
+- Claude Code, Codex, and other MCP clients can connect to the open project. The switch is set per project and off by default.
+- Through Liurium, connected agents can read notes, and read, add, change, move, and trash tasks. Liurium gives them no way to change notes, delete tasks for good, or overwrite a task that changed since they read it. It copies the project's database before a connection's first change.
+- Chat shared by you and all connected agents, with a thread per task, and an overview of who is connected and what they work on.
+
+#### Application
+
+- Four themes, orange or mint with a tinted or a graphite base, each in dark and light. The mode can follow Windows.
+- Three window frames: Liurium's own title bar, the Windows title bar, or none.
+- Sidebar that collapses to its icons, and dividers between columns that can be dragged or moved with the keyboard.
+- Zoom from 50 to 200 %, keyboard operation, and support for Windows contrast themes.
+- Settings for appearance, startup, zoom, and application data.
+- Bundled fonts Atkinson Hyperlegible Next (interface) and Atkinson Hyperlegible Mono (code).
+- Only one Liurium runs per user; a second start brings the running window to the front.
+
+### Security
+
+- Strict Content Security Policy and a reviewed permission for every command the page may call.
+- File access stays inside the opened project. Links and junctions that lead outside are refused.
+- Files are written atomically, and databases are copied before they are upgraded.
+- Diagrams run in a sandboxed frame without access to the application.

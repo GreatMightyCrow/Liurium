@@ -18,9 +18,10 @@ Liurium is maintained by one person, so responses are best effort. You will get 
 
 ## What counts
 
-Liurium treats notes, file names, imported folders, and project databases as untrusted. Examples of what matters most:
+Liurium treats notes, file names, imported folders, project databases, and everything connected agents send as untrusted. Examples of what matters most:
 
 - content shown in the app that runs script or reaches the Tauri API,
 - reading, writing, or deleting files outside the opened project,
 - bypassing the app's permission model,
+- a connected agent that reaches a project whose agent switch is off, or does more than its tools allow,
 - loss or silent overwriting of user data.

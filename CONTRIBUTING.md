@@ -25,7 +25,7 @@ pnpm check       # run all checks
 
 ## Checks
 
-`pnpm check` runs these in order and stops at the first failure. CI runs the same steps on Windows, plus a release build.
+`pnpm check` runs these in order and stops at the first failure. CI runs the same steps on Windows, plus a release build and the end-to-end tests.
 
 | Command             | Checks                                                        |
 | ------------------- | ------------------------------------------------------------- |
@@ -34,6 +34,13 @@ pnpm check       # run all checks
 | `pnpm typecheck`    | TypeScript                                                    |
 | `pnpm test`         | Vitest with React Testing Library                             |
 | `pnpm check:rust`   | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` |
+
+The end-to-end tests drive a separate build of the real application with Playwright. They open and close windows on your desktop while they run, so leaving them to CI is fine:
+
+```powershell
+pnpm e2e:build   # build the test version into its own target folder
+pnpm e2e         # run the tests
+```
 
 Do not disable a lint rule or test to get a green build. If a rule really has to be disabled, add a comment explaining why.
 
@@ -47,7 +54,7 @@ Do not disable a lint rule or test to get a green build. If a rule really has to
 
 ### Security-sensitive changes
 
-The app starts from least privilege: the webview has no Tauri permissions and a strict Content Security Policy. A pull request that adds a permission, a plugin, or a CSP exception must explain why the feature needs it. `src-tauri/tests/security_baseline.rs` fails until the new permission is added to its reviewed list.
+The app works with least privilege: the webview has a strict Content Security Policy, four window permissions, and one permission for each command it may call. It gets no general file, shell, or network access. A pull request that adds a permission, a plugin, or a CSP exception must explain why the feature needs it. `src-tauri/tests/security_baseline.rs` fails until the new permission is added to its reviewed list.
 
 ## License
 
