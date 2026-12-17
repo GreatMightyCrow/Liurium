@@ -65,11 +65,14 @@ const EMPTY: ChatRoom = {
   threads: [],
 };
 const DIG = { id: "t1", title: "Dig" };
+/** One time for all test data: the chat sorts by time, so a millisecond passing between
+ *  two calls would change the order. */
+const NOW = Date.now();
 
 function post(id: number, more: Partial<Post> = {}): Post {
   return {
     id,
-    atMs: Date.now(),
+    atMs: NOW,
     author: "agent",
     writer: "Codex",
     kind: "comment",
@@ -82,7 +85,7 @@ function post(id: number, more: Partial<Post> = {}): Post {
 function change(id: number, more: Partial<AgentChange> = {}): AgentChange {
   return {
     id,
-    atMs: Date.now(),
+    atMs: NOW,
     agent: "Codex",
     what: "moved",
     task: "t1",
@@ -99,8 +102,8 @@ function thread(more: Partial<Thread> = {}): Thread {
     inTrash: false,
     agents: ["Codex"],
     posts: 2,
-    startedMs: Date.now(),
-    lastMs: Date.now(),
+    startedMs: NOW,
+    lastMs: NOW,
     ...more,
   };
 }
