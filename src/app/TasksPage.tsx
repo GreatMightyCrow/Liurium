@@ -24,6 +24,7 @@ import {
 import { type CommandError, CommandFailure } from "../lib/ipc/errors";
 import { Button } from "../ui/Button";
 import { Dialog, DialogClose } from "../ui/Dialog";
+import { Divider } from "../ui/Divider";
 import { IconButton } from "../ui/IconButton";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
@@ -49,6 +50,7 @@ import { TaskFilterBar } from "./tasks/TaskFilterBar";
 import { type SaveTask, TaskPanel } from "./tasks/TaskPanel";
 import { takeTaskRequest } from "./tasks/taskRequest";
 import { useDescriptionSearch } from "./tasks/useDescriptionSearch";
+import { useColumn } from "./layoutChoice";
 import { useWaitFor } from "./useWaitFor";
 import panelStyles from "./tasks/TaskPanel.module.css";
 import styles from "./TasksPage.module.css";
@@ -106,6 +108,7 @@ async function loadPage(): Promise<Loaded> {
 export function TasksPage() {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [panel, setPanel] = useState<Panel>(null);
+  const [panelColumn, panelWidth] = useColumn("task-panel");
   const [problem, setProblem] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<BoardColumn | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
@@ -355,7 +358,7 @@ export function TasksPage() {
           {problem}
         </p>
       )}
-      <div className={styles.work}>
+      <div className={styles.work} {...panelWidth}>
         <div className={styles.boardArea}>
           <TaskBoard
             board={shown}
@@ -415,6 +418,9 @@ export function TasksPage() {
             }}
           />
         </div>
+        {(open !== null || panel?.kind === "trash") && (
+          <Divider label="Panel width" column={panelColumn} of="after" />
+        )}
         {open !== null && (
           <TaskPanel
             key={open.id}

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { FrameStyle } from "../app/frameStyle";
+import type { ColumnView } from "../app/layoutChoice";
+import { type Column, Divider } from "./Divider";
 import styles from "./AppShell.module.css";
 
 interface AppShellProps {
@@ -13,6 +15,8 @@ interface AppShellProps {
   sidebar: ReactNode;
   /** The sidebar shows only its icons (M3-014). */
   sidebarCollapsed?: boolean;
+  /** Its width when it is not collapsed, and what the shell needs for it (M5-017). */
+  sidebarWidth: [Column, ColumnView];
   statusBar: ReactNode;
   children: ReactNode;
 }
@@ -34,12 +38,14 @@ export function AppShell({
   windowControls,
   sidebar,
   sidebarCollapsed = false,
+  sidebarWidth: [column, width],
   statusBar,
   children,
 }: AppShellProps) {
   return (
     <div
       className={[styles.shell, frameClass[frame]].join(" ")}
+      {...width}
       data-frame={frame}
       data-sidebar={sidebarCollapsed ? "collapsed" : undefined}
     >
@@ -51,7 +57,10 @@ export function AppShell({
         </div>
       )}
       <nav aria-label="Primary" className={styles.sidebar}>
-        {sidebar}
+        <div className={styles.sidebarContent}>{sidebar}</div>
+        {!sidebarCollapsed && (
+          <Divider label="Sidebar width" column={column} of="before" />
+        )}
       </nav>
       <main className={styles.main}>{children}</main>
       <footer aria-label="Status bar" className={styles.statusBar}>

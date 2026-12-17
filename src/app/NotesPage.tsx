@@ -10,11 +10,12 @@ import {
 import { type CommandError, CommandFailure } from "../lib/ipc/errors";
 import { Button } from "../ui/Button";
 import { Tabs } from "../ui/Tabs";
+import { Divider } from "../ui/Divider";
 import { IconButton } from "../ui/IconButton";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { commandErrorMessage } from "./commandErrorMessage";
-import { useLayoutChoice } from "./layoutChoice";
+import { useColumn, useLayoutChoice } from "./layoutChoice";
 import { NotePane } from "./notes/NotePane";
 import { NoteTree, type TreeChange } from "./notes/NoteTree";
 import { SearchPanel } from "./notes/SearchPanel";
@@ -159,6 +160,7 @@ function Content({
     `${String(version)}|${listTab}|${tagFilter ?? ""}`,
   );
   /** The note list can be hidden for a wider note (M3-014), remembered. */
+  const [listColumn, listWidth] = useColumn("notes-list");
   const [listHidden, setListHidden] = useLayoutChoice(
     "liurium.notes.listHidden",
     false,
@@ -267,7 +269,7 @@ function Content({
   };
 
   return (
-    <div className={styles.split}>
+    <div className={styles.split} {...listWidth}>
       {!listHidden && (
         <div className={styles.list}>
           <div className={styles.listHead}>
@@ -370,6 +372,9 @@ function Content({
             )}
           </Tabs>
         </div>
+      )}
+      {!listHidden && (
+        <Divider label="Note list width" column={listColumn} of="before" />
       )}
       <div className={styles.open}>
         {openPath === null ? (

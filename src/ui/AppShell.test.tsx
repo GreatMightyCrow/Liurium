@@ -1,12 +1,21 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { FrameStyle } from "../app/frameStyle";
+import { useColumn } from "../app/layoutChoice";
 import { AppShell } from "./AppShell";
 
-function renderShell(frame: FrameStyle) {
-  return render(
+function Shell({
+  frame,
+  collapsed,
+}: {
+  frame: FrameStyle;
+  collapsed: boolean;
+}) {
+  return (
     <AppShell
       frame={frame}
+      sidebarCollapsed={collapsed}
+      sidebarWidth={useColumn("sidebar")}
       title="Liurium"
       icon="/favicon-mint.ico"
       windowControls={<button type="button">Close</button>}
@@ -14,8 +23,12 @@ function renderShell(frame: FrameStyle) {
       statusBar={<p>Status text</p>}
     >
       <p>Page content</p>
-    </AppShell>,
+    </AppShell>
   );
+}
+
+function renderShell(frame: FrameStyle, collapsed = false) {
+  return render(<Shell frame={frame} collapsed={collapsed} />);
 }
 
 test("places sidebar, content, and status bar in their landmarks", () => {
@@ -59,4 +72,20 @@ test("window buttons come last in tab order, after the page", () => {
   const { container } = renderShell("liurium");
   const focusables = Array.from(container.querySelectorAll("button, a, main"));
   expect(focusables[focusables.length - 1].textContent).toBe("Close");
+});
+
+test("the sidebar's width can be changed unless it is collapsed", () => {
+  const { container, unmount } = renderShell("native");
+  const navigation = screen.getByRole("navigation", { name: "Primary" });
+  fireEvent.keyDown(
+    within(navigation).getByRole("separator", { name: "Sidebar width" }),
+    { key: "ArrowRight" },
+  );
+  const shell = container.firstElementChild as HTMLElement;
+  expect(shell.style.getPropertyValue("--width-sidebar")).toBe("256px");
+  unmount();
+  window.localStorage.clear();
+
+  renderShell("native", true);
+  expect(screen.queryByRole("separator")).toBeNull();
 });

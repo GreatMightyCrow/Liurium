@@ -481,3 +481,22 @@ test("the note list can be hidden and shown again, remembered", async () => {
   expect(tree()).toBeDefined();
   window.localStorage.clear();
 });
+
+test("the note list's width can be changed while it shows", async () => {
+  window.localStorage.clear();
+  listNotesMock.mockResolvedValue(ready([note("a.md")]));
+  renderPage();
+  await screen.findByText("1 note");
+  const divider = screen.getByRole("separator", { name: "Note list width" });
+  // The list is before the divider.
+  fireEvent.keyDown(divider, { key: "ArrowRight" });
+  expect(
+    document
+      .querySelector<HTMLElement>('[data-columns="notes-list"]')
+      ?.style.getPropertyValue("--width-notes-list"),
+  ).toBe("296px");
+
+  fireEvent.click(screen.getByRole("button", { name: "Hide note list" }));
+  expect(screen.queryByRole("separator")).toBeNull();
+  window.localStorage.clear();
+});

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { columns } from "../app/layoutChoice";
 import { modes, themes } from "../app/theme";
 import tokensCss from "./tokens.css?raw";
 
@@ -260,4 +261,12 @@ describe.each(
       expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3);
     },
   );
+});
+
+test("the normal widths of the columns are the tokens", () => {
+  for (const [name, { normal, least, most }] of Object.entries(columns)) {
+    expect(tokensCss).toContain(`--size-${name}: ${String(normal)}px;`);
+    expect(least).toBeLessThan(normal);
+    expect(most).toBeGreaterThan(normal);
+  }
 });

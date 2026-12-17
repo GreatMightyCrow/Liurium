@@ -1340,3 +1340,21 @@ test("Show in Graph saves what was typed first, then leads to the note in the gr
   });
   expect(takeGraphRequest()).toBe("note:Ideas/Plan.md");
 });
+
+test("the local graph's width can be changed while it shows", async () => {
+  render(pane("Ideas/Plan.md"));
+  await noteOpened();
+  expect(screen.queryByRole("separator")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show local graph" }));
+  const divider = screen.getByRole("separator", { name: "Local graph width" });
+  // The graph is after the divider.
+  fireEvent.keyDown(divider, { key: "ArrowLeft" });
+  expect(
+    document
+      .querySelector<HTMLElement>('[data-columns="local-graph"]')
+      ?.style.getPropertyValue("--width-local-graph"),
+  ).toBe("304px");
+  // The editor goes on as it was.
+  expect(createNoteEditor).toHaveBeenCalledTimes(1);
+  window.localStorage.clear();
+});

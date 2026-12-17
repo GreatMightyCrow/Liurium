@@ -1,7 +1,12 @@
 @layer components {
   .shell {
     display: grid;
-    grid-template-columns: var(--size-sidebar) minmax(0, 1fr) auto;
+    grid-template-columns:
+      min(
+        var(--width-sidebar, var(--size-sidebar)),
+        max(var(--size-sidebar), 100% - var(--size-beside))
+      )
+      minmax(0, 1fr) auto;
     transition: grid-template-columns var(--duration-normal)
       var(--ease-standard);
     grid-template-rows: minmax(0, 1fr) var(--size-statusbar);
@@ -14,6 +19,11 @@
     grid-template-columns: var(--size-sidebar-collapsed) minmax(0, 1fr) auto;
   }
 
+  /* While the divider is dragged the column is where the pointer is. */
+  .shell:has(> .sidebar > [data-dragging]) {
+    transition: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .shell {
       transition: none;
@@ -23,6 +33,14 @@
   .sidebar {
     grid-row: 1;
     grid-column: 1;
+    display: flex;
+    min-width: 0;
+  }
+
+  /* Scrolls on its own, so the divider beside it stays. */
+  .sidebarContent {
+    flex: 1 1 0;
+    min-width: 0;
     overflow: auto;
     border-right: var(--border-width) solid var(--color-border);
     background: var(--color-surface);

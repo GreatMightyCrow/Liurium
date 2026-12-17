@@ -1,6 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { onNotes, useLayoutChoice, useSidebarCollapsed } from "./layoutChoice";
+import {
+  columns,
+  onNotes,
+  useColumn,
+  useLayoutChoice,
+  useSidebarCollapsed,
+} from "./layoutChoice";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -44,4 +50,17 @@ test("the sidebar starts collapsed on Notes only", () => {
   expect(
     renderHook(() => useSidebarCollapsed("/projects")).result.current[0],
   ).toBe(false);
+});
+
+test("a stored width is only used within the column's limits", () => {
+  const stored = (value: string) => {
+    window.localStorage.setItem("liurium.width.sidebar", value);
+    return renderHook(() => useColumn("sidebar")).result.current;
+  };
+  expect(stored("300")[0].width).toBe(300);
+  expect(stored("300")[1].style).toEqual({ "--width-sidebar": "300px" });
+  expect(stored("5")[0].width).toBe(columns.sidebar.least);
+  expect(stored("99999")[0].width).toBe(columns.sidebar.most);
+  expect(stored("wide")[0].width).toBe(columns.sidebar.normal);
+  expect(stored("wide")[1].style).toBeUndefined();
 });

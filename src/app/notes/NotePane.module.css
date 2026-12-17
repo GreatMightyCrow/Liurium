@@ -137,6 +137,8 @@
     flex: 1;
     flex-wrap: wrap;
     min-height: 0;
+    /* With the local graph below the note, the divider is at the edge (M5-017). */
+    overflow-x: clip;
   }
 
   .main {

@@ -18,7 +18,11 @@
 
   .list {
     display: grid;
-    flex: 0 0 var(--size-notes-list);
+    flex: 0 0
+      min(
+        var(--width-notes-list, var(--size-notes-list)),
+        max(var(--size-notes-list), 100% - var(--size-path-min))
+      );
     align-content: start;
     gap: var(--space-4);
     max-height: 100%;

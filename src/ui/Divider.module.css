@@ -1,0 +1,42 @@
+@layer components {
+  /* Takes no room: it lies over the line its column draws. It can be grabbed a little
+     beside the line, mostly on the side without a scroll bar. */
+  .divider {
+    z-index: 1;
+    position: relative;
+    flex: none;
+    width: calc(var(--border-width-mark) + var(--space-2));
+    margin-inline: calc(-1 * var(--border-width-mark)) calc(-1 * var(--space-2));
+    outline: none;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    app-region: no-drag;
+  }
+
+  .divider::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: var(--border-width);
+    width: var(--border-width-mark);
+  }
+
+  .divider:hover::after {
+    background: var(--color-border-control);
+  }
+
+  .divider:focus-visible::after,
+  .divider[data-dragging]::after {
+    background: var(--color-accent-text);
+  }
+
+  @media (forced-colors: active) {
+    .divider:hover::after,
+    .divider:focus-visible::after,
+    .divider[data-dragging]::after {
+      background: var(--color-forced-selected);
+      forced-color-adjust: none;
+    }
+  }
+}

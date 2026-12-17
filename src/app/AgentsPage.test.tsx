@@ -801,3 +801,21 @@ test("a failed wait is tried again later, and none is left after leaving", async
   await vi.advanceTimersByTimeAsync(20000);
   expect(meetingView).toHaveBeenCalledTimes(calls);
 });
+
+test("the panel's width can be changed and stays in a thread", async () => {
+  rooms({ posts: [post(1)], threads: [thread()] });
+  open();
+  const divider = await screen.findByRole("separator", { name: "Panel width" });
+  fireEvent.keyDown(divider, { key: "ArrowLeft" });
+  fireEvent.click(
+    within(screen.getByRole("log")).getByRole("button", { name: /^Dig/ }),
+  );
+  await screen.findByRole("region", { name: "Dig" });
+  expect(
+    document
+      .querySelector<HTMLElement>('[data-columns="agents-panel"]')
+      ?.style.getPropertyValue("--width-agents-panel"),
+  ).toBe("336px");
+  expect(await axeViolations()).toEqual([]);
+  window.localStorage.clear();
+});

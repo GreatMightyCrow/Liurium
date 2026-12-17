@@ -85,6 +85,8 @@
     --size-page-max: 1120px;
     --size-project-name: 200px;
     --size-path-min: 240px;
+    /* What a column the user made wider leaves for the page beside it (M5-017) */
+    --size-beside: 400px;
     /* Settings (M3-009): a theme or frame picture, the section list, and the
        widest section, which fits four pictures in a row */
     --size-preview: 144px;
@@ -109,6 +111,7 @@
     /* Graph (M5-002): the side panel on the Graph page and the local graph's
        column beside a note */
     --size-graph-panel: 320px;
+    --size-agents-panel: 320px;
     --size-local-graph: 288px;
     /* Agents (M5-014): the widest speech bubble, and the tile with an agent's initials */
     --size-message: 520px;

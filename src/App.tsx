@@ -7,7 +7,7 @@ import { AppRoutes } from "./app/AppRoutes";
 import { areas } from "./app/areas";
 import { CloseQuestionDialog } from "./app/CloseQuestionDialog";
 import { type FrameStyle, frameStyleFrom } from "./app/frameStyle";
-import { useSidebarCollapsed } from "./app/layoutChoice";
+import { useColumn, useSidebarCollapsed } from "./app/layoutChoice";
 import { useSearchShortcut } from "./app/notes/searchRequest";
 import { SettingsProvider } from "./app/settingsState";
 import { ShowTheme } from "./app/showTheme";
@@ -52,6 +52,7 @@ function App() {
 function Shell({ frame, theme }: { frame: FrameStyle; theme: Theme }) {
   const [location] = useLocation();
   const [collapsed, setCollapsed] = useSidebarCollapsed(location);
+  const sidebarWidth = useColumn("sidebar");
   useSearchShortcut();
   return (
     <AppShell
@@ -60,6 +61,7 @@ function Shell({ frame, theme }: { frame: FrameStyle; theme: Theme }) {
       icon={appIconFor(theme)}
       windowControls={frame === "native" ? null : <FrameButtons />}
       sidebarCollapsed={collapsed}
+      sidebarWidth={sidebarWidth}
       sidebar={
         <Sidebar
           title="Liurium"

@@ -3,7 +3,11 @@
   .panel {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    flex: 0 0 var(--size-task-panel);
+    flex: 0 0
+      min(
+        var(--width-task-panel, var(--size-task-panel)),
+        max(var(--size-task-panel), 100% - var(--size-beside))
+      );
     min-width: 0;
     max-width: 100%;
     height: 100%;

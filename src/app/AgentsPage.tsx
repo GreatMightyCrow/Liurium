@@ -7,6 +7,7 @@ import {
   type TaskName,
 } from "../lib/ipc/commands";
 import { Button } from "../ui/Button";
+import { Divider } from "../ui/Divider";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { Switch } from "../ui/Switch";
@@ -21,6 +22,7 @@ import { TaskThread } from "./agents/TaskThread";
 import { useConversation } from "./agents/useConversation";
 import { errorOf, useMeeting } from "./agents/useMeeting";
 import { commandErrorMessage } from "./commandErrorMessage";
+import { useColumn } from "./layoutChoice";
 import { requestTask } from "./tasks/taskRequest";
 
 type Ready = Extract<MeetingView, { state: "ready" }>;
@@ -103,6 +105,7 @@ function Project({
   const chat = useConversation(view.project, null, view.revision);
   const { conversation, error } = chat;
   const [bookmark] = useState(newBookmark);
+  const [panelColumn, panelWidth] = useColumn("agents-panel");
   const [thread, setThread] = useState<TaskName | null>(null);
   /** The last post in the chat when the reader left it. */
   const [read, setRead] = useState(0);
@@ -171,7 +174,7 @@ function Project({
           </p>
         </div>
       ) : (
-        <div className={styles.columns}>
+        <div className={styles.columns} {...panelWidth}>
           <div className={styles.conversation}>
             {thread === null ? (
               <>
@@ -215,6 +218,7 @@ function Project({
               />
             )}
           </div>
+          <Divider label="Panel width" column={panelColumn} of="after" />
           <AgentPanel
             agents={allowed ? view.agents : null}
             threads={threads}

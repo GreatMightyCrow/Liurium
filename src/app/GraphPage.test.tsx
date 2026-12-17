@@ -319,3 +319,18 @@ test("a failed load, a failed layout and an empty project each say so", async ()
   open();
   expect(await screen.findByText("Nothing to draw yet")).toBeDefined();
 });
+
+test("the panel's width can be changed while it shows", async () => {
+  open();
+  await drawing();
+  fireEvent.keyDown(screen.getByRole("separator", { name: "Panel width" }), {
+    key: "ArrowLeft",
+  });
+  expect(
+    document
+      .querySelector<HTMLElement>('[data-columns="graph-panel"]')
+      ?.style.getPropertyValue("--width-graph-panel"),
+  ).toBe("336px");
+  fireEvent.click(within(panel()).getByRole("button", { name: "Hide panel" }));
+  expect(screen.queryByRole("separator")).toBeNull();
+});

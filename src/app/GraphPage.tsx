@@ -15,6 +15,7 @@ import {
 } from "../lib/ipc/commands";
 import { type CommandError, CommandFailure } from "../lib/ipc/errors";
 import { Button } from "../ui/Button";
+import { Divider } from "../ui/Divider";
 import { IconButton } from "../ui/IconButton";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
@@ -43,7 +44,7 @@ import {
   viewGraph,
 } from "./graph/model";
 import { useGraphLayout } from "./graph/useGraphLayout";
-import { useLayoutChoice } from "./layoutChoice";
+import { useColumn, useLayoutChoice } from "./layoutChoice";
 import { noteHref } from "./NotesPage";
 import { useNoteChanges } from "./notes/useNoteChanges";
 import styles from "./GraphPage.module.css";
@@ -119,6 +120,7 @@ export function GraphPage() {
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [version, setVersion] = useState(0);
   const [shown, setShown] = useState<Shown>(chosenShown);
+  const [panelColumn, panelWidth] = useColumn("graph-panel");
   const [panelHidden, setPanelHidden] = useLayoutChoice(
     "liurium.graph.panelHidden",
     false,
@@ -373,7 +375,7 @@ export function GraphPage() {
           />
         </div>
       )}
-      <div className={styles.work}>
+      <div className={styles.work} {...panelWidth}>
         <div className={styles.stage}>
           {placed.status === "arranging" && (
             <LoadingState
@@ -461,6 +463,9 @@ export function GraphPage() {
             {announcement}
           </p>
         </div>
+        {!panelHidden && drawn !== null && (
+          <Divider label="Panel width" column={panelColumn} of="after" />
+        )}
         {!panelHidden && drawn !== null && (
           <GraphPanel
             graph={drawn}

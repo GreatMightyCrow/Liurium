@@ -49,6 +49,13 @@
     height: 100%;
   }
 
+  /* The panel covers the board: nothing to drag. */
+  @media (max-width: 900px) {
+    .work > [role="separator"] {
+      display: none;
+    }
+  }
+
   .mark {
     width: var(--size-icon-sm);
     height: var(--size-icon-sm);

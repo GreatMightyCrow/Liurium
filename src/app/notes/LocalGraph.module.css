@@ -2,10 +2,15 @@
   /* A column beside the note; under it when the window is too narrow. */
   .column {
     display: flex;
-    flex: 0 0 var(--size-local-graph);
+    flex: 0 0
+      min(
+        var(--width-local-graph, var(--size-local-graph)),
+        max(var(--size-local-graph), 100% - var(--size-path-min))
+      );
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
+    max-width: 100%;
     padding: var(--space-3);
     overflow: auto;
     border-inline-start: var(--border-width) solid var(--color-border);

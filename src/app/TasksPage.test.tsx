@@ -884,3 +884,26 @@ test("a task chosen on the dashboard that is gone since says so, once", async ()
   await ready();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("the task's and the trash's panel share a width that can be changed", async () => {
+  vi.mocked(trashedTasks).mockResolvedValue([task("9")]);
+  open();
+  await ready();
+  expect(screen.queryByRole("separator")).toBeNull();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Trash (1)" }));
+  fireEvent.keyDown(screen.getByRole("separator", { name: "Panel width" }), {
+    key: "ArrowLeft",
+  });
+  fireEvent.click(card("Task 1"));
+  await screen.findByRole("region", { name: "Task" });
+  const divider = screen.getByRole("separator", { name: "Panel width" });
+  expect(divider.getAttribute("aria-valuenow")).toBe("376");
+  expect(
+    document
+      .querySelector<HTMLElement>('[data-columns="task-panel"]')
+      ?.style.getPropertyValue("--width-task-panel"),
+  ).toBe("376px");
+  expect(await axeViolations()).toEqual([]);
+  window.localStorage.clear();
+});

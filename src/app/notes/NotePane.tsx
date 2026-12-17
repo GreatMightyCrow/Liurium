@@ -35,8 +35,9 @@ import {
 } from "./links";
 import { PropertiesBox } from "./PropertiesBox";
 import { Button } from "../../ui/Button";
+import { Divider } from "../../ui/Divider";
 import { IconButton } from "../../ui/IconButton";
-import { useLayoutChoice } from "../layoutChoice";
+import { useColumn, useLayoutChoice } from "../layoutChoice";
 import { Dialog, DialogClose } from "../../ui/Dialog";
 import { ErrorState, LoadingState } from "../../ui/StateView";
 import { commandErrorMessage } from "../commandErrorMessage";
@@ -169,6 +170,7 @@ export function NotePane({
   }, [sourceView]);
   /** The local graph beside the note (M5-002), off until chosen, remembered. */
   const showInGraph = useShowInGraph();
+  const [localColumn, localWidth] = useColumn("local-graph");
   const [localShown, setLocalShown] = useLayoutChoice(
     "liurium.notes.localGraph",
     false,
@@ -515,7 +517,7 @@ export function NotePane({
               onUnify={unify}
             />
           )}
-          <div className={styles.body}>
+          <div className={styles.body} {...localWidth}>
             <div className={styles.main}>
               <div className={styles.scroll}>
                 {boxShown && (
@@ -584,6 +586,13 @@ export function NotePane({
                 }}
               />
             </div>
+            {localShown && (
+              <Divider
+                label="Local graph width"
+                column={localColumn}
+                of="after"
+              />
+            )}
             {localShown && (
               <LocalGraph
                 path={state.note.path}

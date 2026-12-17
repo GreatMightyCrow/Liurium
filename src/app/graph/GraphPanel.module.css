@@ -4,7 +4,7 @@
     flex: none;
     flex-direction: column;
     gap: var(--space-5);
-    width: var(--size-graph-panel);
+    width: var(--width-graph-panel, var(--size-graph-panel));
     max-width: 50%;
     padding: var(--space-4);
     overflow: auto;
