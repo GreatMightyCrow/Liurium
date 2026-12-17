@@ -122,6 +122,16 @@
     color: var(--color-text);
   }
 
+  .restore {
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-decoration: underline;
+  }
+
   .thread {
     display: grid;
     gap: var(--space-2);

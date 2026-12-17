@@ -72,6 +72,7 @@
     "allow-allow-agents",
     "allow-chat-room",
     "allow-chat-write",
+    "allow-restore-note",
     "allow-wait-agent-tasks"
   ]
 }

@@ -53,7 +53,8 @@ Nothing has been released yet. This section lists what the application can do to
 #### Agents
 
 - Claude Code, Codex, and other MCP clients can connect to the open project. The switch is set per project and off by default.
-- Through Liurium, connected agents can read notes, and read, add, change, move, and trash tasks. Liurium gives them no way to change notes, delete tasks for good, or overwrite a task that changed since they read it. It copies the project's database before a connection's first change.
+- Through Liurium, connected agents can read, add, change, move, and trash notes and tasks. Liurium gives them no way to delete either for good, or to overwrite a note or task that changed since they read it. A note you are still writing in is left alone. This also applies to projects whose agent switch is already on.
+- Liurium copies the project's database before a connection's first change, and keeps a note's old text before each change to it. "Restore" in the chat brings that text back. Old texts take at most 200 MB per project; the oldest go first.
 - Chat shared by you and all connected agents, with a thread per task, and an overview of who is connected and what they work on.
 
 #### Application

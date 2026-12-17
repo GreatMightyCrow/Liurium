@@ -33,6 +33,7 @@ function change(id: number): AgentChange {
     task: "t",
     subject: "Dig",
     target: "To do",
+    canRestore: false,
   };
 }
 

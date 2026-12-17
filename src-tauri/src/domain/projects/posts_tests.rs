@@ -54,6 +54,7 @@ fn added(subject: &str) -> Change {
         task: None,
         subject: subject.to_owned(),
         target: None,
+        kept: None,
     }
 }
 
@@ -334,6 +335,7 @@ fn line(project: &Project, agent: &str, what: ChangeKind, task: &str) {
         task: Some(task.to_owned()),
         subject: "As it was called".to_owned(),
         target: None,
+        kept: None,
     };
     project
         .by_agent(agent, |_| Ok(((), change)))

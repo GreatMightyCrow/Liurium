@@ -53,6 +53,7 @@ static PROJECT_SCHEMA: Schema = Schema {
         include_str!("migrations/project/0002_property_kinds.sql"),
         include_str!("migrations/project/0003_tasks.sql"),
         include_str!("migrations/project/0004_agents.sql"),
+        include_str!("migrations/project/0005_kept_notes.sql"),
     ],
 };
 

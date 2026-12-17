@@ -18,6 +18,10 @@ export const toolNames: Partial<Record<string, string>> = {
   search_notes: "Searched the notes",
   note_links: "Followed a note’s links",
   list_tags: "Listed the tags",
+  create_note: "Added a note",
+  change_note: "Changed a note",
+  move_note: "Moved a note",
+  trash_note: "Moved a note to the trash",
   create_task: "Added a task",
   change_task: "Changed a task",
   move_task: "Moved a task",
@@ -66,6 +70,14 @@ export function changeWords(
       return ["moved the column", subject];
     case "columnDeleted":
       return ["deleted the column", subject];
+    case "noteAdded":
+      return ["added the note", subject];
+    case "noteChanged":
+      return ["changed the note", subject];
+    case "noteMoved":
+      return ["moved the note", subject, "to", target];
+    case "noteTrashed":
+      return ["moved the note", subject, "to the trash"];
   }
 }
 

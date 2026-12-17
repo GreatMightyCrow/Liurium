@@ -296,7 +296,7 @@ fn a_program_that_says_nothing_or_never_ends_is_let_go() {
         let (mut endless, welcome) = enter(&door, "Endless").await;
         assert_eq!(welcome, Some(Welcome::Come));
         // More than a line may hold, and no end of it.
-        endless.write_all(&vec![b'x'; 300 * 1024]).await.ok();
+        endless.write_all(&vec![b'x'; 2100 * 1024]).await.ok();
         house.until(0).await;
 
         let end = timeout(SOON, protocol::read::<Value>(&mut silent, 4096))

@@ -5,4 +5,8 @@ export type AgentChange = { id: number, atMs: number,
 /**
  * Untrusted text, as `subject` and `target` are.
  */
-agent: string, what: ChangeKind, task: string | null, subject: string, target: string | null, };
+agent: string, what: ChangeKind, task: string | null, subject: string, target: string | null, 
+/**
+ * The note's text from before is still kept, so the user can have it back (M5-015).
+ */
+canRestore: boolean, };

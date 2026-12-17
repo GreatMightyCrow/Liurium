@@ -3,6 +3,7 @@ import type { AgentChange, Post, Thread } from "../../lib/ipc/commands";
 import { Button } from "../../ui/Button";
 import { AgentTile } from "./AgentTile";
 import { type Conversation, type LogItem, logItems } from "./conversation";
+import { RestoreNote } from "./RestoreNote";
 import {
   changeWords,
   clock,
@@ -53,6 +54,7 @@ export function newBookmark(): Bookmark {
 }
 
 interface LogProps {
+  project: string;
   label: string;
   conversation: Conversation;
   showEarlier: () => Promise<void>;
@@ -66,6 +68,7 @@ interface LogProps {
 /** What was written and done, newest at the bottom. New posts come into view by
  *  themselves unless the reader has scrolled up. */
 export function Log({
+  project,
   label,
   conversation,
   showEarlier,
@@ -175,6 +178,7 @@ export function Log({
         {items.map((item) => (
           <Item
             key={item.key}
+            project={project}
             item={item}
             now={now}
             onOpenThread={onOpenThread}
@@ -198,10 +202,12 @@ export function Log({
 }
 
 function Item({
+  project,
   item,
   now,
   onOpenThread,
 }: {
+  project: string;
   item: LogItem;
   now: Date;
   onOpenThread?: (thread: Thread) => void;
@@ -212,6 +218,7 @@ function Item({
     case "change":
       return (
         <ChangeLine
+          project={project}
           change={item.change}
           now={now}
           inThread={onOpenThread === undefined}
@@ -267,10 +274,12 @@ function PostItem({ post, now }: { post: Post; now: Date }) {
 }
 
 function ChangeLine({
+  project,
   change,
   now,
   inThread,
 }: {
+  project: string;
   change: AgentChange;
   now: Date;
   inThread: boolean;
@@ -291,6 +300,12 @@ function ChangeLine({
         </span>
       ))}{" "}
       <When atMs={change.atMs} now={now} />
+      {change.canRestore && (
+        <>
+          {" "}
+          <RestoreNote project={project} change={change} />
+        </>
+      )}
     </p>
   );
 }

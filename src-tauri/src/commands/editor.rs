@@ -169,6 +169,27 @@ impl Editor {
         }
     }
 
+    /// Runs a change that comes from elsewhere while no text can come in from the page.
+    /// Refused while this note is open with text that is not in its file (M5-015).
+    pub(super) fn while_saved<T>(
+        &self,
+        project_id: &str,
+        path: &RelPath,
+        work: impl FnOnce() -> Result<T, CommandError>,
+    ) -> Result<T, CommandError> {
+        let slot = self.lock()?;
+        let unsaved = slot
+            .as_ref()
+            .filter(|open| open.project_id == project_id && open.session.is(path))
+            .is_some_and(|open| open.session.has_draft() || open.session.in_conflict());
+        if unsaved {
+            return Err(CommandError::Unsaved);
+        }
+        let done = work();
+        drop(slot);
+        done
+    }
+
     /// The open note's path, if it belongs to this project (M3-008).
     pub(super) fn open_path(&self, project_id: &str) -> Option<String> {
         let slot = self.slot.lock().ok()?;

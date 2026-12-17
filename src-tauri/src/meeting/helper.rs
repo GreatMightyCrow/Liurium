@@ -34,7 +34,7 @@ pub const ARGUMENT: &str = "--agent-helper";
 /// for another one is offered the newest.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const MAX_LINE: usize = 1024 * 1024;
+const MAX_LINE: usize = 2 * 1024 * 1024;
 const MAX_ANSWER: usize = 4 * 1024 * 1024;
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 /// Windows: every instance of the pipe is taken for the moment.

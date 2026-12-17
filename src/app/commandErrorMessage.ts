@@ -65,6 +65,10 @@ const messages: {
   invalidPost: () =>
     "A post needs some text, at most 64 KB and no control characters.",
   tooManyPosts: () => "This project holds as many posts as it can.",
+  notKept: () =>
+    "The text from before could not be kept, so nothing was changed.",
+  keptGone: () =>
+    "The text from before this change is no longer kept. The note was left as it is.",
   columnInUse: () =>
     "Move the tasks out of this column first. A board keeps at least one column.",
   internal: () =>

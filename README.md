@@ -12,16 +12,16 @@ Pre-alpha. The application works, but there is no release and no installer yet, 
 - **Tasks:** a board per project with your own columns, due dates, filters, and links to notes.
 - **Search and graph:** full-text search through a project's notes, and a graph of how notes, tags, and tasks link.
 - **Dashboard:** recent notes, due tasks, and projects on one page.
-- **Agents:** Claude Code, Codex, and other MCP clients can read a project's notes, work on its tasks, and talk to you and each other in a shared chat.
+- **Agents:** Claude Code, Codex, and other MCP clients can read and write a project's notes, work on its tasks, and talk to you and each other in a shared chat.
 
-[CHANGELOG.md](CHANGELOG.md) has the full list. Still planned: agents that write notes, agent sessions started from Liurium, and an installer.
+[CHANGELOG.md](CHANGELOG.md) has the full list. Still planned: agent sessions started from Liurium, and an installer.
 
 ## Where your data lives
 
 | Data                                 | Place                                              |
 | ------------------------------------ | -------------------------------------------------- |
 | Notes                                | Your project folder, as Markdown files             |
-| Tasks, agent chat, trash             | `.liurium` inside the project folder               |
+| Tasks, agent chat, trash, old texts  | `.liurium` inside the project folder               |
 | Settings, project list, search index | `%LOCALAPPDATA%\io.github.greatmightycrow.liurium` |
 
 Liurium itself sends your project content nowhere. An agent you connect can: what it reads in Liurium goes to the provider it works with, like anything else it reads. Access for agents is off in every project until you turn it on.

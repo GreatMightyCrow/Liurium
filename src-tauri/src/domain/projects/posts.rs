@@ -13,6 +13,7 @@ use super::{
     Project, ProjectError,
     tasks::{MAX_TITLE_CHARS, TaskError, now_ms, optional_text, text},
 };
+use crate::storage::fs::KeptText;
 
 pub const MAX_POST_BYTES: usize = 64 * 1024;
 /// Agents stop here; the user can always write.
@@ -146,7 +147,7 @@ pub struct Post {
     pub task: Option<TaskName>,
 }
 
-/// What an agent did to tasks and columns.
+/// What an agent did to tasks, columns and notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export_to = "ChangeKind.ts"))]
@@ -162,10 +163,14 @@ pub enum ChangeKind {
     ColumnRenamed,
     ColumnMoved,
     ColumnDeleted,
+    NoteAdded,
+    NoteChanged,
+    NoteMoved,
+    NoteTrashed,
 }
 
 impl ChangeKind {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 15] = [
         Self::Added,
         Self::Changed,
         Self::Moved,
@@ -177,6 +182,10 @@ impl ChangeKind {
         Self::ColumnRenamed,
         Self::ColumnMoved,
         Self::ColumnDeleted,
+        Self::NoteAdded,
+        Self::NoteChanged,
+        Self::NoteMoved,
+        Self::NoteTrashed,
     ];
 
     fn stored(self) -> &'static str {
@@ -192,6 +201,10 @@ impl ChangeKind {
             Self::ColumnRenamed => "columnRenamed",
             Self::ColumnMoved => "columnMoved",
             Self::ColumnDeleted => "columnDeleted",
+            Self::NoteAdded => "noteAdded",
+            Self::NoteChanged => "noteChanged",
+            Self::NoteMoved => "noteMoved",
+            Self::NoteTrashed => "noteTrashed",
         }
     }
 
@@ -205,10 +218,12 @@ impl ChangeKind {
 pub struct Change {
     pub what: ChangeKind,
     pub task: Option<String>,
-    /// The task's title or the column's name.
+    /// The task's title, the column's name or the note's path.
     pub subject: String,
-    /// The column a task went to, or a column's new name.
+    /// The column a task went to, a column's new name, or a note's new path.
     pub target: Option<String>,
+    /// The note's text from before (M5-015).
+    pub kept: Option<KeptText>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -225,6 +240,8 @@ pub struct AgentChange {
     pub task: Option<String>,
     pub subject: String,
     pub target: Option<String>,
+    /// The note's text from before is still kept, so the user can have it back (M5-015).
+    pub can_restore: bool,
 }
 
 /// A task's part of the conversation. It comes from what was written and done and is
@@ -286,6 +303,15 @@ fn has_posts(conn: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
+/// A write-protected project at an older version has no kept texts (M5-015).
+fn has_kept(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('agent_changes') WHERE name = 'kept')",
+        [],
+        |row| row.get(0),
+    )
+}
+
 fn post(row: &Row<'_>, key: Option<&str>) -> rusqlite::Result<Post> {
     let author = match optional_text(row, 2)? {
         None => PostAuthor::Agent,
@@ -323,15 +349,16 @@ fn title_of(conn: &Connection, task: &str) -> rusqlite::Result<Option<String>> {
 
 fn record(conn: &Connection, agent: &str, change: &Change) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO agent_changes (at_ms, agent, what, task_id, subject, target)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO agent_changes (at_ms, agent, what, task_id, subject, target, kept)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![
             now_ms(),
             agent,
             change.what.stored(),
             change.task,
             change.subject,
-            change.target
+            change.target,
+            change.kept.as_ref().map(KeptText::stored),
         ],
     )?;
     conn.execute(
@@ -528,10 +555,16 @@ impl Project {
             }
             About::Task(_) => "task_id = ?2",
         };
+        let kept = if has_kept(&self.connection)? {
+            "kept"
+        } else {
+            "NULL"
+        };
         let mut statement = self.connection.prepare(&format!(
             "WITH {STARTED}
              SELECT id, at_ms, substr(agent, 1, {MAX_WRITER_CHARS}), what, task_id,
-                    substr(subject, 1, {MAX_TITLE_CHARS}), substr(target, 1, {MAX_TITLE_CHARS})
+                    substr(subject, 1, {MAX_TITLE_CHARS}), substr(target, 1, {MAX_TITLE_CHARS}),
+                    {kept}
              FROM agent_changes WHERE {wanted} ORDER BY id DESC LIMIT ?1"
         ))?;
         let limit = i64::try_from(most).unwrap_or(i64::MAX);
@@ -540,6 +573,7 @@ impl Project {
         while let Some(row) = rows.next()? {
             // The file can come from anywhere; an unknown word is no line.
             if let Some(what) = ChangeKind::from_stored(&text(row, 3)?) {
+                let kept = optional_text(row, 7)?.and_then(|kept| KeptText::parse(&kept));
                 found.push(AgentChange {
                     id: row.get(0)?,
                     at_ms: row.get(1)?,
@@ -548,6 +582,7 @@ impl Project {
                     task: optional_text(row, 4)?,
                     subject: text(row, 5)?,
                     target: optional_text(row, 6)?,
+                    can_restore: kept.is_some_and(|kept| self.root.has_kept(&kept)),
                 });
             }
         }
@@ -567,5 +602,36 @@ impl Project {
         record(&transaction, agent, &change)?;
         transaction.commit()?;
         Ok(done)
+    }
+
+    /// The same for a change outside `project.db`, such as a note's file: the line comes
+    /// first, so nothing happens that could not be written down, and goes again when
+    /// the change fails.
+    pub fn by_agent_outside<T, E: From<PostError>>(
+        &self,
+        agent: &str,
+        change: &Change,
+        act: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        let begin = Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate);
+        let transaction = begin.map_err(PostError::from)?;
+        record(&transaction, agent, change).map_err(PostError::from)?;
+        let done = act()?;
+        transaction.commit().map_err(PostError::from)?;
+        Ok(done)
+    }
+
+    /// The note of a change, with its whole path, and where its old text is kept.
+    pub fn kept_note(&self, change: i64) -> Result<Option<(String, KeptText)>, PostError> {
+        let found = self
+            .connection
+            .query_row(
+                "SELECT subject, kept FROM agent_changes
+                 WHERE id = ?1 AND what IN ('noteChanged', 'noteTrashed') AND kept IS NOT NULL",
+                [change],
+                |row| Ok((text(row, 0)?, text(row, 1)?)),
+            )
+            .optional()?;
+        Ok(found.and_then(|(path, kept)| Some((path, KeptText::parse(&kept)?))))
     }
 }

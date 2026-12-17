@@ -15,6 +15,9 @@ pub mod graph;
 pub mod images;
 pub mod links;
 pub mod meeting;
+pub mod meeting_notes;
+#[cfg(test)]
+mod meeting_notes_tests;
 #[cfg(test)]
 mod meeting_tests;
 pub mod meeting_work;

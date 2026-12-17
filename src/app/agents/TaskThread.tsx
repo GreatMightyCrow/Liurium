@@ -84,6 +84,7 @@ export function TaskThread({
         </div>
       </header>
       <Talk
+        project={project}
         label="Thread"
         state={state}
         emptyTitle="Nothing written yet"

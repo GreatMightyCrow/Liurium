@@ -1000,7 +1000,7 @@ fn an_older_project_gains_tasks_after_a_backup_and_keeps_its_data() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
     assert_eq!(version, 2);
-    assert_eq!(current(Kind::Project), 4);
+    assert_eq!(current(Kind::Project), 5);
 }
 
 #[test]

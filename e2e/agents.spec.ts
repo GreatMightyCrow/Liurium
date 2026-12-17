@@ -1,4 +1,10 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./app";
@@ -102,6 +108,76 @@ test("an agent is told that Liurium is closed, and goes on after a restart", asy
   await goTo(page, "Agents");
   await expect(control()).toBeChecked();
   await expect.poll(() => agent.tool("list_notes")).toContain("Plan.md");
+  await agent.leave();
+});
+
+test("an agent writes notes, the open note follows, and the user takes a change back", async ({
+  app,
+}) => {
+  const garden = app.folder("Garden-");
+  const file = (name: string) => join(garden, name);
+  writeFileSync(file("Plan.md"), "Tomatoes by the wall.\n");
+  const page = await app.launch({ pick: garden });
+  await goTo(page, "Projects");
+  await page.getByRole("button", { name: "Add project folder" }).click();
+  await expect(page.getByText("Open now")).toBeVisible();
+  await goTo(page, "Agents");
+  const control = page.getByRole("switch", { name: /^Agents may work with/ });
+  await control.click();
+  await expect(control).toBeChecked();
+  const agent = app.agent(garden);
+  await agent.ask("initialize", initialize);
+  const version = async (path: string) => {
+    const note = JSON.parse(await agent.tool("read_note", { path })) as {
+      version: string;
+    };
+    return note.version;
+  };
+
+  await goTo(page, "Notes");
+  const tree = page.getByRole("navigation", { name: "Notes in this project" });
+  await tree.getByRole("link", { name: "Plan.md" }).click();
+  const editor = page.locator(".cm-content");
+  await expect(editor).toContainText("Tomatoes by the wall.");
+
+  // The open note shows what the agent wrote, and so does the tree.
+  await agent.tool("change_note", {
+    path: "Plan.md",
+    version: await version("Plan.md"),
+    replace: [{ old: "Tomatoes", new: "Beans" }],
+  });
+  await expect(editor).toContainText("Beans by the wall.");
+  await agent.tool("create_note", { path: "Frost.md", text: "Cover them." });
+  await expect(tree.getByRole("link", { name: "Frost.md" })).toBeVisible();
+
+  // It follows the open note to another name, and puts one in the trash.
+  await agent.tool("move_note", { path: "Plan.md", to: "Garden.md" });
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Garden.md", exact: true }),
+  ).toBeVisible();
+  await expect(editor).toContainText("Beans by the wall.");
+  await agent.tool("trash_note", {
+    path: "Frost.md",
+    version: await version("Frost.md"),
+  });
+  await expect(tree.getByRole("link", { name: "Frost.md" })).toHaveCount(0);
+  expect(existsSync(file("Frost.md"))).toBe(false);
+
+  // All of it stands in the chat; the trashed note comes back from there.
+  await goTo(page, "Agents");
+  const chat = page.getByRole("log", { name: "Chat" });
+  await expect(chat).toContainText("Test Agent moved the note Plan.md");
+  await chat.getByRole("button", { name: "Restore Frost.md" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restore “Frost.md”?" });
+  await dialog.getByRole("button", { name: "Restore note" }).click();
+  await expect(page.getByText("Note restored")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(readFileSync(file("Frost.md"), "utf8")).toBe("Cover them.");
+
+  // Agents are not offered that.
+  expect(await agent.tool("restore_note", { change: 1 })).toContain(
+    "no such tool",
+  );
   await agent.leave();
 });
 

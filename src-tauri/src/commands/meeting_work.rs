@@ -182,6 +182,7 @@ fn change(what: ChangeKind, task: Option<&str>, subject: &str, target: Option<&s
         task: task.map(str::to_owned),
         subject: subject.to_owned(),
         target: target.map(str::to_owned),
+        kept: None,
     }
 }
 
@@ -222,7 +223,7 @@ impl Workspace {
         })
     }
 
-    fn with_writable_project<T>(
+    pub(super) fn with_writable_project<T>(
         &self,
         id: &str,
         work: impl FnOnce(&Project) -> Result<T, CommandError>,
@@ -308,7 +309,7 @@ impl Workspace {
 }
 
 impl Reception {
-    fn count(&self, me: &Guest) -> Result<(), Refusal> {
+    pub(super) fn count(&self, me: &Guest) -> Result<(), Refusal> {
         if self.guests.may_change(me.id, Instant::now()) {
             return Ok(());
         }
@@ -327,14 +328,20 @@ impl Reception {
     ) -> Result<T, Refusal> {
         self.count(me)?;
         let done = self.workspace.with_writable_project(project, |open| {
-            if !self.guests.copied(me.id, project) {
-                open.copy_before_agent()?;
-                self.guests.set_copied(me.id, project);
-            }
+            self.copy_first(open, me)?;
             Ok(open.by_agent(&me.who.name, work)?)
         })?;
         self.guests.tasks_changed();
         Ok(done)
+    }
+
+    /// Copies `project.db` before the first change of a connection.
+    pub(super) fn copy_first(&self, open: &Project, me: &Guest) -> Result<(), CommandError> {
+        if !self.guests.copied(me.id, &open.id) {
+            open.copy_before_agent()?;
+            self.guests.set_copied(me.id, &open.id);
+        }
+        Ok(())
     }
 
     fn board(&self, project: &str) -> Result<Board, Refusal> {
@@ -445,9 +452,12 @@ impl Reception {
                 let post = self.workspace.with_writable_project(project, |open| {
                     let kind = kind.unwrap_or(PostKind::Comment);
                     let writer = Writer::Agent(&me.who.name);
-                    Ok(open.write_post(writer, kind, &text, task.as_deref())?)
+                    let post = open.write_post(writer, kind, &text, task.as_deref())?;
+                    // While nobody can read it yet, or a second call of this agent that waits
+                    // could take it for news.
+                    self.guests.posted(Some(me.id), post.id);
+                    Ok(post)
                 })?;
-                self.guests.posted(Some(me.id), post.id);
                 json!({ "id": post.id })
             }
             "read_posts" => self.read_posts(project, me, &arguments(given)?)?,

@@ -163,6 +163,9 @@ function Project({
           <ul>
             <li>read all its notes and tasks,</li>
             <li>
+              add, change and move notes, and put them in the project’s trash,
+            </li>
+            <li>
               add, change and move tasks and columns, but never delete a task
               for good,
             </li>
@@ -170,7 +173,8 @@ function Project({
           </ul>
           <p>
             What they read goes to the AI service behind them. Before an agent’s
-            first change Liurium keeps a copy of the tasks.
+            first change Liurium keeps a copy of the tasks, and before each
+            change to a note the text it had, so you can restore it here.
           </p>
         </div>
       ) : (
@@ -179,6 +183,7 @@ function Project({
             {thread === null ? (
               <>
                 <Talk
+                  project={view.project}
                   label="Chat"
                   state={chat}
                   emptyTitle="Nothing written yet"

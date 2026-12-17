@@ -8,12 +8,14 @@ import styles from "./Talk.module.css";
 
 /** The chat or a thread, or why there is nothing to see of it. */
 export function Talk({
+  project,
   label,
   state: { conversation, error, reload, showEarlier },
   emptyTitle,
   emptyText,
   ...log
 }: {
+  project: string;
   label: string;
   state: ConversationState;
   emptyTitle: string;
@@ -56,6 +58,7 @@ export function Talk({
         </div>
       ) : (
         <Log
+          project={project}
           label={label}
           conversation={conversation}
           showEarlier={showEarlier}

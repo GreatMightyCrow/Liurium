@@ -65,6 +65,7 @@ function PostsOfTask({
       )}
       {!empty && (
         <Log
+          project={project}
           label="Thread"
           conversation={conversation}
           showEarlier={showEarlier}

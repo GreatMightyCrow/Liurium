@@ -46,6 +46,9 @@ export default defineConfig(() => ({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
+    // Closes the page (setup.ts) before a test file resets its mocks. The other way
+    // round an effect that is still due calls a mock without an answer.
+    sequence: { hooks: "list" as const },
     // Vitest blanks all CSS by default, including `?raw` imports. The style
     // tests read stylesheets as raw text, so let only those requests through.
     css: { include: [/\.css\?raw$/] },

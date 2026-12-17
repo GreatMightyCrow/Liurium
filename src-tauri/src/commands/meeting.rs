@@ -1,7 +1,7 @@
 //! The meeting place for outside agents (M5-012, ADR-0026): the switch and the list of
 //! agents for the page, and the tools that read. Every call is checked anew: the agent's
 //! folder has to lie in the open project, and the project's switch has to be on. What
-//! agents may change is in `meeting_work`.
+//! agents may change is in `meeting_work` and, for notes, in `meeting_notes`.
 
 use std::{
     path::Path,
@@ -30,7 +30,7 @@ use crate::domain::{
     },
 };
 use crate::meeting::{Guest, Guests, Host, tools::PAGE_CHARS};
-use crate::storage::fs::ProjectRoot;
+use crate::storage::fs::{ProjectRoot, Stamp};
 
 /// A waiting page asks again after this long, so a reloaded page leaves nothing behind.
 const WAIT_AT_MOST: Duration = Duration::from_secs(30);
@@ -191,7 +191,7 @@ fn works_in(root: &ProjectRoot, folder: &Path) -> bool {
 }
 
 /// Why something failed, for the agent. No paths and no details.
-fn sentence(error: &CommandError) -> String {
+pub(super) fn sentence(error: &CommandError) -> String {
     match error {
         CommandError::NotFound => "There is nothing with this id or path.",
         CommandError::InvalidPath
@@ -379,9 +379,10 @@ impl Workspace {
     }
 
     /// The note as it is on the disk, without the marks Windows editors put first.
-    fn note_text(root: &ProjectRoot, path: &str) -> Result<String, CommandError> {
-        let (bytes, _) = root.read_unprotected(&note_path(path)?, MAX_NOTE_BYTES)?;
-        Ok(decode(&bytes).map_err(|_| CommandError::NotUtf8)?.text)
+    fn note_text(root: &ProjectRoot, path: &str) -> Result<(String, Stamp), CommandError> {
+        let (bytes, stamp) = root.read_unprotected(&note_path(path)?, MAX_NOTE_BYTES)?;
+        let note = decode(&bytes).map_err(|_| CommandError::NotUtf8)?;
+        Ok((note.text, stamp))
     }
 
     fn use_tool(
@@ -467,9 +468,9 @@ impl Workspace {
             }
             "read_note" => {
                 let ReadNote { path, from } = arguments(given)?;
-                let text = Self::note_text(root, &path)?;
+                let (text, stamp) = Self::note_text(root, &path)?;
                 let (text, next) = part(&text, from);
-                json!({ "path": path, "text": text, "next": next })
+                json!({ "path": path, "version": stamp.version(), "text": text, "next": next })
             }
             "search_notes" => {
                 let SearchNotes { query } = arguments(given)?;
@@ -483,7 +484,7 @@ impl Workspace {
             }
             "note_links" => {
                 let NoteLinks { path } = arguments(given)?;
-                let text = Self::note_text(root, &path)?;
+                let (text, _) = Self::note_text(root, &path)?;
                 let mut to: Vec<Value> = Vec::new();
                 for link in self
                     .note_links(&path, &text)?
@@ -552,10 +553,11 @@ impl Host for Reception {
             .iter()
             .find(|one| one.id == guest.id)
             .ok_or("Liurium could not do this.")?;
-        let wrote = self
-            .work(&id, &here, me, tool, arguments.clone())
-            .map_err(|Refusal(why)| why)?;
-        let answer = match wrote {
+        let wrote = match self.work(&id, &here, me, tool, arguments.clone()) {
+            Ok(None) => self.write_notes(&id, &root, me, tool, arguments.clone()),
+            other => other,
+        };
+        let answer = match wrote.map_err(|Refusal(why)| why)? {
             Some(answer) => answer,
             None => self
                 .workspace

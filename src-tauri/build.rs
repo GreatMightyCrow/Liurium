@@ -66,6 +66,7 @@ const COMMANDS: &[&str] = &[
     "allow_agents",
     "chat_room",
     "chat_write",
+    "restore_note",
     "wait_agent_tasks",
 ];
 

@@ -291,6 +291,7 @@ test("a task's panel shows its thread and writes in it", async () => {
         task: "1",
         subject: "Dig",
         target: "Done",
+        canRestore: false,
       },
     ],
     threads: [],

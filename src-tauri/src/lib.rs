@@ -97,6 +97,7 @@ pub fn run() {
             commands::meeting::allow_agents,
             commands::meeting_work::chat_room,
             commands::meeting_work::chat_write,
+            commands::meeting_notes::restore_note,
             commands::meeting_work::wait_agent_tasks
         ])
         // Reachable from the page without a permission, so it is reviewed like a command:

@@ -128,6 +128,14 @@ impl Workspace {
         })
     }
 
+    /// Looks at once after Liurium changed a note for an agent (M5-015), instead of
+    /// waiting for Windows to report it.
+    pub(super) fn look_now(&self, id: &str, root: &ProjectRoot) {
+        if let Ok(looker) = self.looker(id.to_owned(), root.clone()) {
+            looker.look();
+        }
+    }
+
     /// Starts watching a project's folder, replacing the last watcher. If that fails,
     /// for example on some network drives, the check at window focus still works
     /// (owner decision Q1).

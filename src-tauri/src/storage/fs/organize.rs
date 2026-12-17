@@ -13,13 +13,21 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use super::{Expect, FsError, PROTECTED, ProjectRoot, RelPath, is_inside, not_writable, same_name};
+use super::{
+    Expect, FsError, PROTECTED, ProjectRoot, RelPath, create_file, is_inside, not_writable,
+    same_name,
+};
 
 /// Inside `.liurium`; one folder per delete, named by its UTC time.
 pub const TRASH_DIR: &str = "trash";
 
-/// The line that keeps Git from committing the trash.
-const TRASH_IGNORE: &str = "trash/";
+/// What a line in `.liurium/.gitignore` is for, and the line.
+pub(super) type Ignored = (&'static str, &'static str);
+
+const TRASH_IGNORE: Ignored = (
+    "# Deleted notes and folders, kept until emptied in Liurium.",
+    "trash/",
+);
 
 impl ProjectRoot {
     /// Creates one new folder; its parent must exist. Fails if anything has the name.
@@ -57,24 +65,31 @@ impl ProjectRoot {
     /// be put back by hand. Returns its new place below the project root.
     pub fn trash(&self, rel: &RelPath) -> Result<PathBuf, FsError> {
         let source = self.entry(rel)?;
+        let target = self.place_in_trash(rel)?;
+        fs::rename(&source, &target).map_err(not_writable)?;
+        Ok(target)
+    }
+
+    /// Puts a text into the trash as if a note with it had been deleted, for one that is
+    /// about to be replaced on the user's word (M5-015).
+    pub fn trash_text(&self, rel: &RelPath, bytes: &[u8]) -> Result<PathBuf, FsError> {
+        let target = self.place_in_trash(rel)?;
+        create_file(&target, bytes)?;
+        Ok(target)
+    }
+
+    /// A free place in a new folder of the trash.
+    fn place_in_trash(&self, rel: &RelPath) -> Result<PathBuf, FsError> {
         let liurium = self.liurium_dir()?.ok_or(FsError::NotFound)?;
         let trash = liurium.join(TRASH_DIR);
         create_real_dir(&trash)?;
-        ignore_trash(&liurium)?;
-        let stamp = utc_stamp(SystemTime::now());
-        let mut batch = trash.join(&stamp);
-        let mut count = 1;
-        while fs::symlink_metadata(&batch).is_ok() {
-            count += 1;
-            batch = trash.join(format!("{stamp}-{count}"));
-        }
-        let mut target = batch;
+        ignore(&liurium, TRASH_IGNORE)?;
+        let mut target = trash.join(free_stamp(&trash));
         if let Some(parent) = rel.parent() {
             target.extend(parent.parts());
         }
         fs::create_dir_all(&target)?;
         target.push(rel.file_name());
-        fs::rename(&source, &target).map_err(not_writable)?;
         Ok(target)
     }
 
@@ -120,8 +135,20 @@ impl ProjectRoot {
     }
 }
 
+/// A folder name from the time now that nothing in `folder` has yet.
+pub(super) fn free_stamp(folder: &Path) -> String {
+    let stamp = utc_stamp(SystemTime::now());
+    let mut name = stamp.clone();
+    let mut count = 1;
+    while fs::symlink_metadata(folder.join(&name)).is_ok() {
+        count += 1;
+        name = format!("{stamp}-{count}");
+    }
+    name
+}
+
 /// Creates a folder of Liurium's own unless it exists; a link there is refused.
-fn create_real_dir(path: &Path) -> Result<(), FsError> {
+pub(super) fn create_real_dir(path: &Path) -> Result<(), FsError> {
     match fs::create_dir(path) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -135,25 +162,26 @@ fn create_real_dir(path: &Path) -> Result<(), FsError> {
     }
 }
 
-/// Adds `trash/` to `.liurium/.gitignore` if it is not there yet. The file is
-/// Liurium's own; the change is written atomically.
-fn ignore_trash(liurium: &Path) -> Result<(), FsError> {
+/// Adds a line to `.liurium/.gitignore` if it is not there yet. The file is Liurium's
+/// own; the change is written atomically.
+pub(super) fn ignore(liurium: &Path, (reason, ignored): Ignored) -> Result<(), FsError> {
     let path = liurium.join(".gitignore");
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(error.into()),
     };
-    if text.lines().any(|line| line.trim() == TRASH_IGNORE) {
+    if text.lines().any(|line| line.trim() == ignored) {
         return Ok(());
     }
     let mut updated = text;
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
-    updated.push_str("# Deleted notes and folders, kept until emptied in Liurium.\n");
-    updated.push_str(TRASH_IGNORE);
-    updated.push('\n');
+    for line in [reason, ignored] {
+        updated.push_str(line);
+        updated.push('\n');
+    }
     let root = ProjectRoot {
         path: liurium.to_path_buf(),
     };

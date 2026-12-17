@@ -479,6 +479,12 @@ export function chatWrite(
   return call("chat_write", { project, text, task });
 }
 
+/** Gives a note the text from before an agent's change and answers with its path. The
+ *  text it has now goes to the project's trash. */
+export function restoreNote(project: string, change: number): Promise<string> {
+  return call("restore_note", { project, change });
+}
+
 /** Answers with the next number once an agent changed tasks or columns, or after 30
  *  seconds. */
 export function waitAgentTasks(seen: number): Promise<number> {

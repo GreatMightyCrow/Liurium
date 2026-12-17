@@ -19,11 +19,13 @@ import {
   type MeetingView,
   meetingView,
   type Post,
+  restoreNote,
   type Thread,
   waitMeeting,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
 import { axeViolations } from "../test/axe";
+import { NotificationProvider } from "../ui/Notifications";
 import { AgentsPage } from "./AgentsPage";
 import { takeTaskRequest } from "./tasks/taskRequest";
 
@@ -32,6 +34,7 @@ vi.mock("../lib/ipc/commands", () => ({
   chatRoom: vi.fn(),
   chatWrite: vi.fn(),
   meetingView: vi.fn(),
+  restoreNote: vi.fn(),
   waitMeeting: vi.fn(),
 }));
 
@@ -91,6 +94,7 @@ function change(id: number, more: Partial<AgentChange> = {}): AgentChange {
     task: "t1",
     subject: "Dig",
     target: "Done",
+    canRestore: false,
     ...more,
   };
 }
@@ -146,9 +150,11 @@ function open() {
   const memory = memoryLocation({ path: "/agents", record: true });
   const view = render(
     <Router hook={memory.hook}>
-      <main>
-        <AgentsPage />
-      </main>
+      <NotificationProvider>
+        <main>
+          <AgentsPage />
+        </main>
+      </NotificationProvider>
     </Router>,
   );
   return { memory, view };
@@ -184,6 +190,7 @@ test("switched off without posts, the page says what the switch allows", async (
     control.getAttribute("aria-describedby") ?? "",
   );
   expect(meaning?.textContent).toContain("never delete a task for good");
+  expect(meaning?.textContent).toContain("add, change and move notes");
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: "Connect an agent" })).toBeNull();
   expect(await axeViolations()).toEqual([]);
@@ -364,6 +371,91 @@ test("what agents changed stands in the chat in words", async () => {
     "Codex moved Dig to the trash",
     "Codex renamed the column Doing to Busy",
   ]);
+});
+
+/** What an agent did to a note. No task has anything to do with it. */
+const noteChange = (id: number, more: Partial<AgentChange>) =>
+  change(id, {
+    what: "noteChanged",
+    task: null,
+    subject: "Ideas/Beds.md",
+    target: null,
+    ...more,
+  });
+
+test("what agents did to notes stands in the chat, with a way back where a text is kept", async () => {
+  rooms({
+    changes: [
+      noteChange(4, { what: "noteTrashed", canRestore: true }),
+      noteChange(3, { what: "noteMoved", target: "Beds.md" }),
+      noteChange(2, { canRestore: true }),
+      noteChange(1, { what: "noteAdded" }),
+    ],
+  });
+  open();
+  const log = await screen.findByRole("log", { name: "Chat" });
+  const lines = Array.from(log.querySelectorAll("p")).map((line) => {
+    const time = line.querySelector("time")?.textContent ?? "";
+    return line.textContent.replace(time, "").replace(/\s+/g, " ").trim();
+  });
+  expect(lines).toEqual([
+    "Codex added the note Ideas/Beds.md",
+    "Codex changed the note Ideas/Beds.md Restore",
+    "Codex moved the note Ideas/Beds.md to Beds.md",
+    "Codex moved the note Ideas/Beds.md to the trash Restore",
+  ]);
+  expect(await axeViolations()).toEqual([]);
+});
+
+test("a note is restored only after the user confirmed it", async () => {
+  vi.mocked(restoreNote).mockResolvedValue("Ideas/Beds.md");
+  rooms({ changes: [noteChange(7, { canRestore: true })] });
+  open();
+  const button = await screen.findByRole("button", {
+    name: "Restore Ideas/Beds.md",
+  });
+  fireEvent.click(button);
+  const first = await screen.findByRole("dialog", {
+    name: "Restore “Beds.md”?",
+  });
+  expect(first.textContent).toContain("later changes to it are undone too");
+  expect(await axeViolations()).toEqual([]);
+  fireEvent.click(within(first).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(restoreNote).not.toHaveBeenCalled();
+
+  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole("button", { name: "Restore note" }));
+  expect(await screen.findByText("Note restored")).toBeDefined();
+  expect(restoreNote).toHaveBeenCalledExactlyOnceWith("p1", 7);
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog", { name: /^Restore/ })).toBeNull();
+  });
+});
+
+test("a note that could not be restored says why, and the dialog stays", async () => {
+  vi.mocked(restoreNote).mockRejectedValue(
+    new CommandFailure("restore_note", { kind: "unsaved" }),
+  );
+  rooms({
+    changes: [noteChange(7, { what: "noteTrashed", canRestore: true })],
+  });
+  open();
+  const button = await screen.findByRole("button", { name: /^Restore/ });
+  fireEvent.click(button);
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("comes back to its place");
+  const confirm = within(dialog).getByRole("button", { name: "Restore note" });
+  fireEvent.click(confirm);
+  expect((await within(dialog).findByRole("alert")).textContent).toBe(
+    "The note was not restored. This note has changes that are not saved yet.",
+  );
+  expect(screen.queryByText("Note restored")).toBeNull();
+  await waitFor(() => {
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+  });
 });
 
 test("a task's thread takes the chat's place and leads back to it", async () => {

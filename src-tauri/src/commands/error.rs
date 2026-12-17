@@ -80,6 +80,10 @@ pub enum CommandError {
     InvalidPost,
     /// Agents wrote as many posts as a project may hold (M5-014).
     TooManyPosts,
+    /// The old text of a note could not be kept, so an agent's change was refused (M5-015).
+    NotKept,
+    /// The old text of a note is not kept any more (M5-015).
+    KeptGone,
     /// Nothing the user can act on.
     Internal,
 }

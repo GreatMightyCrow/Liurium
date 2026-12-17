@@ -2,7 +2,7 @@
 //! In memory only: all of it ends with the connection.
 
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
@@ -48,6 +48,8 @@ struct Seat {
     changes: VecDeque<Instant>,
     /// The projects copied before its first change.
     copied: HashSet<String>,
+    /// By project, the folder that keeps the old texts of notes it changed (M5-015).
+    kept: HashMap<String, String>,
     /// Its own posts, so it is not told about them as news.
     posts: HashSet<i64>,
 }
@@ -152,6 +154,7 @@ impl Guests {
             label: None,
             changes: VecDeque::new(),
             copied: HashSet::new(),
+            kept: HashMap::new(),
             posts: HashSet::new(),
         });
         drop(room);
@@ -269,6 +272,27 @@ impl Guests {
     pub fn set_copied(&self, id: u64, project: &str) {
         if let Some(seat) = self.lock().seat(id) {
             seat.copied.insert(project.to_owned());
+        }
+    }
+
+    /// Where this agent's old texts of notes go, and the folders of all agents here, whose
+    /// texts must stay.
+    pub fn kept(&self, id: u64, project: &str) -> (Option<String>, Vec<String>) {
+        let mut room = self.lock();
+        let all = room
+            .seats
+            .iter()
+            .filter_map(|seat| seat.kept.get(project).cloned())
+            .collect();
+        let own = room
+            .seat(id)
+            .and_then(|seat| seat.kept.get(project).cloned());
+        (own, all)
+    }
+
+    pub fn set_kept(&self, id: u64, project: &str, folder: &str) {
+        if let Some(seat) = self.lock().seat(id) {
+            seat.kept.insert(project.to_owned(), folder.to_owned());
         }
     }
 

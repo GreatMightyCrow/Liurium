@@ -1,4 +1,9 @@
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
+};
 
 use serde_json::{Value, json};
 
@@ -261,6 +266,11 @@ fn the_page_sees_who_is_there_and_what_they_did_last() {
 
 #[test]
 fn every_listed_tool_is_there_and_takes_only_its_own_arguments() {
+    /// A number nobody had yet, for a name.
+    fn fresh() -> usize {
+        static LAST: AtomicUsize = AtomicUsize::new(0);
+        LAST.fetch_add(1, Ordering::Relaxed)
+    }
     /// Something that fits this argument of this tool, in a house as it is now.
     fn fitting(house: &House, tool: &str, argument: &str, schema: &Value) -> Value {
         let workspace = &house.reception.workspace;
@@ -276,6 +286,15 @@ fn every_listed_tool_is_there_and_takes_only_its_own_arguments() {
             }
             ("read_task" | "change_task" | "move_task" | "trash_task" | "take_task", "id")
             | ("write_post" | "read_posts", "task") => json!(house.task("Dig", "")),
+            ("create_note", "path") | ("move_note", "to") => json!(format!("New/{}.md", fresh())),
+            ("move_note" | "trash_note", "path") => {
+                let path = format!("{}.md", fresh());
+                fs::write(house.garden.root.join(&path), "old").expect("note");
+                json!(path)
+            }
+            (_, "replace") => json!([{ "old": "# Plan", "new": "# A plan" }]),
+            // The real one is filled in below.
+            (_, "version") => json!(0),
             (_, "column") => json!("todo"),
             (_, "path") => json!("Plan.md"),
             (_, "notes") => json!(["Plan.md"]),
@@ -321,6 +340,14 @@ fn every_listed_tool_is_there_and_takes_only_its_own_arguments() {
                 let id = id.as_str().expect("id");
                 let detail = house.reception.workspace.task_detail(id).expect("detail");
                 given.insert("version".to_owned(), json!(detail.task.updated_ms));
+            }
+            if let (true, Some(path)) = (given.contains_key("version"), given.get("path")) {
+                let read = house.ask(&agent.guest, "read_note", json!({ "path": path }));
+                given.insert("version".to_owned(), read.expect("note")["version"].clone());
+            }
+            // One of the two has to be there.
+            if name == "change_note" && more != Some("replace") {
+                given.insert("text".to_owned(), json!("# Plan"));
             }
             given
         };
@@ -430,10 +457,13 @@ fn notes_are_listed_read_searched_and_followed() {
     }
     assert_eq!(ask("list_notes", json!({ "folder": "Idea" }))["total"], 0);
 
+    let read = ask("read_note", json!({ "path": "Ideas/Beds.md" }));
+    assert!(read["version"].as_str().is_some_and(|text| text.len() > 3));
     assert_eq!(
-        ask("read_note", json!({ "path": "Ideas/Beds.md" })),
+        read,
         json!({
             "path": "Ideas/Beds.md",
+            "version": read["version"],
             "text": "Tomatoes by the wall. #spring #food\n",
             "next": null,
         })

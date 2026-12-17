@@ -6,6 +6,9 @@
 //! process. Closing it needs handle-based Windows calls (`unsafe` or a new crate).
 
 mod error;
+mod kept;
+#[cfg(test)]
+mod kept_tests;
 mod organize;
 #[cfg(test)]
 mod organize_tests;
@@ -26,6 +29,7 @@ use std::{
 };
 
 pub use error::FsError;
+pub use kept::{AGENT_DIR, KeptText};
 pub use organize::{TRASH_DIR, utc_stamp};
 pub use path::{PathRule, RelPath};
 pub use walk::{
@@ -57,6 +61,15 @@ impl Stamp {
             len: metadata.len(),
             modified: metadata.modified()?,
         })
+    }
+
+    /// As one word, for an agent that has to name the state of a note it read (M5-015).
+    pub fn version(&self) -> String {
+        let (sign, since) = match self.modified.duration_since(UNIX_EPOCH) {
+            Ok(since) => ("", since),
+            Err(before) => ("-", before.duration()),
+        };
+        format!("{:x}-{sign}{:x}", self.len, since.as_nanos())
     }
 }
 

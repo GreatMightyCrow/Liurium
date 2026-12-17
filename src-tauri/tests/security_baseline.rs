@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 69] = [
+const REVIEWED_PERMISSIONS: [&str; 70] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -125,6 +125,9 @@ const REVIEWED_PERMISSIONS: [&str; 69] = [
     // which has to be named, writing a post as the user, and a wait of at most 30 seconds.
     "allow-chat-room",
     "allow-chat-write",
+    // Old text of a note an agent changed (M5-015): the number of a change in the list;
+    // Rust checks the path and the place of the kept text.
+    "allow-restore-note",
     "allow-wait-agent-tasks",
 ];
 

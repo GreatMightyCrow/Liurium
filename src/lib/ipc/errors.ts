@@ -36,6 +36,8 @@ const kinds: Record<CommandError["kind"], true> = {
   invalidTask: true,
   taskLimit: true,
   columnInUse: true,
+  notKept: true,
+  keptGone: true,
   invalidPost: true,
   tooManyPosts: true,
   internal: true,

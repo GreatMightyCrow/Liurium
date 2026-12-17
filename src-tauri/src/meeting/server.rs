@@ -19,7 +19,10 @@ use super::{
 const MAX_CONNECTIONS: usize = 16;
 /// Calls of one agent that run at once; more wait.
 const MAX_CALLS: usize = 4;
-const MAX_LINE: usize = 256 * 1024;
+/// Room for the longest text of a note (M5-015), also with every quote escaped.
+const MAX_LINE: usize = 2 * 1024 * 1024;
+/// The first line, from somebody who has not shown the key yet.
+const MAX_HELLO: usize = 256 * 1024;
 const HELLO_WITHIN: Duration = Duration::from_secs(5);
 
 /// Answers the calls. Decides for every single one whether the agent may.
@@ -117,7 +120,7 @@ async fn serve(
 ) -> io::Result<()> {
     let (read, mut write) = tokio::io::split(pipe);
     let mut read = BufReader::new(read);
-    let hello = timeout(HELLO_WITHIN, protocol::read::<Hello>(&mut read, MAX_LINE)).await??;
+    let hello = timeout(HELLO_WITHIN, protocol::read::<Hello>(&mut read, MAX_HELLO)).await??;
     // Without the key not even an answer.
     let Some(hello) = hello.filter(|hello| same(&hello.key, key)) else {
         return Ok(());

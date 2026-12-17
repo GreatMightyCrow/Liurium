@@ -21,16 +21,16 @@ use crate::storage::db::Kind;
 use crate::test_support::{TreeSnapshot, current, project, read_only};
 
 impl House {
-    fn agent(&self, name: &str) -> Place {
+    pub fn agent(&self, name: &str) -> Place {
         self.enter(name, &self.garden.root)
     }
 
-    fn done(&self, agent: &Place, tool: &str, arguments: Value) -> Value {
+    pub fn done(&self, agent: &Place, tool: &str, arguments: Value) -> Value {
         self.ask(&agent.guest, tool, arguments)
             .unwrap_or_else(|why| panic!("{tool}: {why}"))
     }
 
-    fn refused(&self, agent: &Place, tool: &str, arguments: Value) -> String {
+    pub fn refused(&self, agent: &Place, tool: &str, arguments: Value) -> String {
         match self.ask(&agent.guest, tool, arguments) {
             Ok(answer) => panic!("{tool} was not refused: {answer}"),
             Err(why) => why,
@@ -59,7 +59,7 @@ impl House {
             .collect()
     }
 
-    fn copies(&self) -> usize {
+    pub fn copies(&self) -> usize {
         fs::read_dir(self.garden.root.join(".liurium/backups")).map_or(0, |dir| {
             dir.filter(|entry| {
                 let name = entry.as_ref().expect("entry").file_name();
@@ -504,6 +504,24 @@ fn waiting_ends_with_a_post_of_somebody_else() {
             .map(|post| &post["text"])
             .collect();
         assert_eq!(texts.last(), Some(&&json!("an answer")));
+    });
+}
+
+#[test]
+fn an_agent_never_hears_its_own_post_as_news() {
+    let mut house = house();
+    house.reception.patience = Duration::ZERO;
+    let codex = house.agent("Codex");
+    std::thread::scope(|scope| {
+        let writing = scope.spawn(|| {
+            for _ in 0..100 {
+                house.done(&codex, "write_post", json!({ "text": "mine" }));
+            }
+        });
+        while !writing.is_finished() {
+            let news = house.done(&codex, "wait_for_news", json!({ "after": 0 }));
+            assert_eq!(news["posts"], json!([]));
+        }
     });
 }
 
