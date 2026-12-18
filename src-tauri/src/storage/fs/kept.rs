@@ -61,7 +61,7 @@ fn digits(text: &str) -> Option<u32> {
 }
 
 /// `20261217T150000Z` or `20261217T150000Z-2`, as something to sort by.
-fn age(folder: &str) -> Option<(&str, u32)> {
+pub(super) fn age(folder: &str) -> Option<(&str, u32)> {
     let (stamp, count) = match folder.split_once('-') {
         Some((stamp, count)) => (stamp, digits(count)?),
         None => (folder, 1),

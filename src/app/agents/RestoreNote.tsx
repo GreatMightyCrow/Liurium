@@ -66,8 +66,8 @@ export function RestoreNote({
       title={`Restore “${name}”?`}
       description={
         change.what === "noteTrashed"
-          ? "The note comes back to its place with the text it had. If there is a note at this place by now, the text of that one goes to this project’s trash, .liurium/trash."
-          : "The note gets back the text from before this change, so later changes to it are undone too. The text it has now goes to this project’s trash, .liurium/trash."
+          ? "The note comes back to its place with the text it had. If there is a note at this place by now, the text of that one goes to the trash on the Notes page."
+          : "The note gets back the text from before this change, so later changes to it are undone too. The text it has now goes to the trash on the Notes page."
       }
       actions={
         <>

@@ -15,6 +15,9 @@ mod organize_tests;
 mod path;
 #[cfg(test)]
 mod tests;
+mod trash;
+#[cfg(test)]
+mod trash_tests;
 mod walk;
 #[cfg(test)]
 mod walk_tests;
@@ -32,6 +35,7 @@ pub use error::FsError;
 pub use kept::{AGENT_DIR, KeptText};
 pub use organize::{TRASH_DIR, utc_stamp};
 pub use path::{PathRule, RelPath};
+pub use trash::{Emptied, TrashList, Trashed};
 pub use walk::{
     FoundImage, FoundNote, IMAGE_ENDINGS, Limits, NOTE_ENDINGS, SKIPPED_FOLDERS, Skipped, Walk,
     is_image_name,

@@ -8,7 +8,7 @@ Pre-alpha. The application works, but there is no release and no installer yet, 
 
 ## What it does
 
-- **Notes:** edit Markdown files with a live preview, links and backlinks, tags, properties, tables, images, math, and Mermaid diagrams.
+- **Notes:** edit Markdown files with a live preview, links and backlinks, tags, properties, tables, images, math, and Mermaid diagrams. Deleted notes wait in a trash until you restore them or delete them for good.
 - **Tasks:** a board per project with your own columns, due dates, filters, and links to notes.
 - **Search and graph:** full-text search through a project's notes, and a graph of how notes, tags, and tasks link.
 - **Dashboard:** recent notes, due tasks, and projects on one page.

@@ -171,7 +171,7 @@ test("Delete asks first and names the trash; a folder counts its notes", async (
     name: "Delete “Ideas”?",
   });
   expect(dialog.textContent).toContain(
-    "The folder and everything in it (2 notes) moves to this project's trash, .liurium/trash.",
+    "The folder and everything in it (2 notes) moves to the trash. You can restore it from Trash at the top of this page.",
   );
   expect(trashEntry).not.toHaveBeenCalled();
   fireEvent.click(

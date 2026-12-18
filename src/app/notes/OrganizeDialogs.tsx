@@ -209,7 +209,7 @@ export function DeleteDialog({
     <Dialog
       open
       title={`Delete “${name}”?`}
-      description={`${what} moves to this project's trash, .liurium/trash. You can get it back from there.`}
+      description={`${what} moves to the trash. You can restore it from Trash at the top of this page.`}
       onOpenChange={(open) => {
         if (!open) {
           onClose();

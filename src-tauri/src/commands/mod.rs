@@ -23,6 +23,9 @@ mod meeting_tests;
 pub mod meeting_work;
 #[cfg(test)]
 mod meeting_work_tests;
+pub mod note_trash;
+#[cfg(test)]
+mod note_trash_tests;
 pub mod notes;
 pub mod organize;
 pub mod projects;

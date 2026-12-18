@@ -125,7 +125,7 @@ impl ProjectRoot {
     }
 
     /// A place for a new item: its parent exists, nothing has its name yet.
-    fn new_entry(&self, rel: &RelPath) -> Result<PathBuf, FsError> {
+    pub(super) fn new_entry(&self, rel: &RelPath) -> Result<PathBuf, FsError> {
         let path = self.entry_path(rel)?;
         match fs::symlink_metadata(&path) {
             Ok(_) => Err(FsError::AlreadyExists),

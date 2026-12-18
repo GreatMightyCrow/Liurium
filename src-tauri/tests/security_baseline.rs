@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 70] = [
+const REVIEWED_PERMISSIONS: [&str; 74] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -69,6 +69,12 @@ const REVIEWED_PERMISSIONS: [&str; 70] = [
     "allow-rename-entry",
     "allow-move-entry",
     "allow-trash-entry",
+    // The notes' trash (M5-018): items named by their id from the list and found again
+    // in Rust; deleting for good reaches only the trash and never follows a link.
+    "allow-notes-trash",
+    "allow-restore-trashed-note",
+    "allow-delete-trashed-note",
+    "allow-empty-notes-trash",
     // Links (M3-005): the page's text is only parsed; the source path is checked.
     "allow-note-links",
     // Backlinks (M3-006): reads notes of the open project; the path is checked.

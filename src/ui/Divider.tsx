@@ -14,7 +14,8 @@ const STEP = 16;
 export interface Column {
   name: string;
   /** The custom property its view reads the width from. The view is the element around
-   *  both columns with `data-columns` and the column's name. */
+   *  both columns whose `data-columns` holds the column's name; one view can hold
+   *  several, separated by spaces. */
   property: string;
   /** In pixels. A view may show less when the window is too narrow for it. */
   width: number;
@@ -55,7 +56,7 @@ export function Divider({ label, column, of }: DividerProps) {
 
   const drag = (event: PointerEvent<HTMLDivElement>) => {
     const divider = event.currentTarget;
-    const view = divider.closest<HTMLElement>(`[data-columns="${name}"]`);
+    const view = divider.closest<HTMLElement>(`[data-columns~="${name}"]`);
     if (event.button !== 0 || view === null) {
       return;
     }

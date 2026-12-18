@@ -1,0 +1,98 @@
+@layer components {
+  /* Beside the open note, like the task panel. When the page wraps (narrow window,
+     200 % zoom), it goes below the note and the page scrolls. */
+  .panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    flex: 0 0
+      min(
+        var(--width-notes-trash, var(--size-notes-trash)),
+        max(var(--size-notes-trash), 100% - var(--size-beside))
+      );
+    min-width: 0;
+    max-width: 100%;
+    height: 100%;
+    border-inline-start: var(--border-width) solid var(--color-border);
+    background: var(--color-canvas);
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--size-header);
+    padding-inline: var(--space-4) var(--space-2);
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
+  .heading {
+    outline: none;
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .body {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    overflow-y: auto;
+  }
+
+  .list {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .name {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+
+  .mark {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    color: var(--color-text-secondary);
+  }
+
+  /* Lined up under the name, past its icon. */
+  .meta {
+    padding-inline-start: calc(var(--size-icon-sm) + var(--space-2));
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+  }
+
+  /* The buttons bring their own inner space, so their text lines up with the name. */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding-inline-start: var(--size-icon-sm);
+  }
+
+  .quiet,
+  .said {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+  }
+}

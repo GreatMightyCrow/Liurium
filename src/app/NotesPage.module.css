@@ -37,6 +37,12 @@
     height: 100%;
   }
 
+  /* The icon on the Trash button (M5-018). */
+  .mark {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+
   .hint {
     margin: 0;
     color: var(--color-text-secondary);

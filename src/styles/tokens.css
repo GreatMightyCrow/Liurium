@@ -97,6 +97,8 @@
     --size-notes-list: 280px;
     --size-task-column: 272px;
     --size-task-panel: 360px;
+    /* The notes' trash beside the open note (M5-018) */
+    --size-notes-trash: 320px;
     /* Dashboard (M4-005): the narrowest a widget's grid cell gets */
     --size-widget: 320px;
     /* The narrowest a recently edited note's tile gets (M4-006): five in a row

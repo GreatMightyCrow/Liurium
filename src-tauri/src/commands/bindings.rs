@@ -22,6 +22,7 @@ use super::links::{
 };
 use super::meeting::{MeetingAgent, MeetingView};
 use super::meeting_work::ChatRoom;
+use super::note_trash::{EmptiedTrash, NotesTrash, RestoreOutcome, TrashedNote};
 use super::notes::{NoteEntry, NotesView, SkippedNotes};
 use super::projects::{AddOutcome, CurrentProject, ProjectEntry, ProjectInfo, ProjectStatus};
 use super::properties::{NoteProperties, PropertyField, PropertyKindChoice};
@@ -79,6 +80,10 @@ fn typescript_bindings_match_the_rust_types() {
         output::<NoteEntry>(&config),
         output::<SkippedNotes>(&config),
         output::<NotesView>(&config),
+        output::<TrashedNote>(&config),
+        output::<NotesTrash>(&config),
+        output::<RestoreOutcome>(&config),
+        output::<EmptiedTrash>(&config),
         output::<OpenedNote>(&config),
         output::<NoteLineEnding>(&config),
         output::<NoteReadOnly>(&config),

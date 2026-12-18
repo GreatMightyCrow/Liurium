@@ -113,7 +113,7 @@ test("notes and folders are created, renamed, moved, and deleted to the project'
   await tree(page).getByRole("button", { name: "Ideas", exact: true }).focus();
   await page.keyboard.press("Delete");
   dialog = page.getByRole("dialog", { name: "Delete “Ideas”?" });
-  await expect(dialog).toContainText(".liurium/trash");
+  await expect(dialog).toContainText("You can restore it from Trash");
   await dialog.getByRole("button", { name: "Move to trash" }).click();
   await expect(dialog).toBeHidden();
   await expect(

@@ -74,6 +74,7 @@ export const columns = {
   "task-panel": { normal: 360, least: 280, most: 720 },
   "graph-panel": { normal: 320, least: 240, most: 560 },
   "agents-panel": { normal: 320, least: 240, most: 560 },
+  "notes-trash": { normal: 320, least: 240, most: 560 },
 } as const;
 
 /** For the element around a column and the page beside it. */

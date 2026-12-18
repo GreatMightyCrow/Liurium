@@ -20,7 +20,8 @@ Nothing has been released yet. This section lists what the application can do to
 - Notes are plain `.md` and `.markdown` files in the project folder, found in the background and shown in a folder tree.
 - Editor with automatic saving. A note that changed on disk is never overwritten silently: Liurium asks whether to keep both versions, keep yours, or load the one on disk.
 - Live preview that shows formatted text and brings the Markdown marks back at the cursor, and a source view.
-- Create, rename, move, and delete notes and folders, also by dragging. Deleted items go to a trash folder inside the project.
+- Create, rename, move, and delete notes and folders, also by dragging. Deleted items go to a trash inside the project.
+- Trash on the Notes page: see what was deleted, from where and when, restore it to its old place, delete single items for good, or empty the trash. Both ask first. A taken place is never replaced; Liurium proposes another name. Links in the trash are never followed, and items holding a write-protected file are kept.
 - Wikilinks and Markdown links between notes, with suggestions after `[[`, a question for ambiguous links, and an offer to create missing notes.
 - Backlinks with the line around each link.
 - Tags and aliases from text and front matter, and a tab to browse notes by tag.

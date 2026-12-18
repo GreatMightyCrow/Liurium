@@ -26,6 +26,9 @@ import type { MeetingView } from "./bindings/MeetingView";
 import type { Post } from "./bindings/Post";
 import type { NoteGraph } from "./bindings/NoteGraph";
 import type { NotesView } from "./bindings/NotesView";
+import type { NotesTrash } from "./bindings/NotesTrash";
+import type { RestoreOutcome } from "./bindings/RestoreOutcome";
+import type { EmptiedTrash } from "./bindings/EmptiedTrash";
 import type { CloseChoice } from "./bindings/CloseChoice";
 import type { CloseOutcome } from "./bindings/CloseOutcome";
 import type { CloseQuestion } from "./bindings/CloseQuestion";
@@ -302,9 +305,34 @@ export function moveEntry(path: string, folder: string): Promise<string> {
   return call("move_entry", { path, folder });
 }
 
-/** Moves a note or folder into the project's trash (.liurium/trash). */
+/** Moves a note or folder into the project's trash (.liurium/trash), which the Notes
+ *  page lists (M5-018). */
 export function trashEntry(path: string): Promise<void> {
   return call("trash_entry", { path });
+}
+
+/** The notes' trash, newest first (M5-018). */
+export function notesTrash(): Promise<NotesTrash> {
+  return call("notes_trash");
+}
+
+/** Puts an item of the trash back at its old place, or under `name` in the same
+ *  folder. A taken place is never replaced: the outcome proposes a free name. */
+export function restoreTrashedNote(
+  id: string,
+  name: string | null = null,
+): Promise<RestoreOutcome> {
+  return call("restore_trashed_note", { id, name });
+}
+
+/** Gone for good; only an item in the trash. */
+export function deleteTrashedNote(id: string): Promise<void> {
+  return call("delete_trashed_note", { id });
+}
+
+/** Deletes everything in the notes' trash for good; what cannot go is counted. */
+export function emptyNotesTrash(): Promise<EmptiedTrash> {
+  return call("empty_notes_trash");
 }
 
 /** Every link and tag in the editor's text, with its place (and where a link

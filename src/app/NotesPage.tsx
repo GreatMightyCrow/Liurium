@@ -1,5 +1,10 @@
-import { FolderOpen, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  FolderOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Trash2,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import {
   listNotes,
@@ -18,6 +23,11 @@ import { commandErrorMessage } from "./commandErrorMessage";
 import { useColumn, useLayoutChoice } from "./layoutChoice";
 import { NotePane } from "./notes/NotePane";
 import { NoteTree, type TreeChange } from "./notes/NoteTree";
+import {
+  NotesTrashPanel,
+  type TrashState,
+  useNotesTrash,
+} from "./notes/NotesTrashPanel";
 import { SearchPanel } from "./notes/SearchPanel";
 import { useSearchRequest } from "./notes/searchRequest";
 import { TagFilterBar, TagList, TagsFailed } from "./notes/TagList";
@@ -98,6 +108,11 @@ export function NotesPage() {
     setOutside((last) => last + 1);
   });
 
+  /** The trash beside the open note (M5-018); its count shows on the button. */
+  const trash = useNotesTrash(version);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashButton = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     let current = true;
     listNotes().then(
@@ -119,13 +134,38 @@ export function NotesPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Notes" />
+      <PageHeader
+        title="Notes"
+        actions={
+          loaded.status === "ready" && loaded.view.state === "ready" ? (
+            <Button
+              ref={trashButton}
+              variant="ghost"
+              size="sm"
+              aria-pressed={trashOpen}
+              onClick={() => {
+                setTrashOpen((open) => !open);
+              }}
+            >
+              <Trash2 className={styles.mark} strokeWidth={1.5} aria-hidden />
+              {trash.status === "ready"
+                ? `Trash (${String(trash.trash.total)})`
+                : "Trash"}
+            </Button>
+          ) : undefined
+        }
+      />
       <Content
         loaded={loaded}
         version={version}
         outside={outside}
         reload={() => {
           setVersion((last) => last + 1);
+        }}
+        trash={trashOpen ? trash : null}
+        closeTrash={() => {
+          setTrashOpen(false);
+          trashButton.current?.focus();
         }}
       />
     </div>
@@ -145,11 +185,16 @@ function Content({
   version,
   outside,
   reload,
+  trash,
+  closeTrash,
 }: {
   loaded: Loaded;
   version: number;
   outside: number;
   reload: () => void;
+  /** The trash when its panel is open. */
+  trash: TrashState | null;
+  closeTrash: () => void;
 }) {
   const [location, navigate] = useLocation();
   const [listTab, setListTab] = useState<ListTab>("files");
@@ -161,6 +206,7 @@ function Content({
   );
   /** The note list can be hidden for a wider note (M3-014), remembered. */
   const [listColumn, listWidth] = useColumn("notes-list");
+  const [trashColumn, trashWidth] = useColumn("notes-trash");
   const [listHidden, setListHidden] = useLayoutChoice(
     "liurium.notes.listHidden",
     false,
@@ -269,7 +315,11 @@ function Content({
   };
 
   return (
-    <div className={styles.split} {...listWidth}>
+    <div
+      className={styles.split}
+      data-columns={`${listWidth["data-columns"]} ${trashWidth["data-columns"]}`}
+      style={{ ...listWidth.style, ...trashWidth.style }}
+    >
       {!listHidden && (
         <div className={styles.list}>
           <div className={styles.listHead}>
@@ -410,6 +460,16 @@ function Content({
           />
         )}
       </div>
+      {trash !== null && (
+        <>
+          <Divider label="Trash width" column={trashColumn} of="after" />
+          <NotesTrashPanel
+            state={trash}
+            onChanged={reload}
+            onClose={closeTrash}
+          />
+        </>
+      )}
     </div>
   );
 }

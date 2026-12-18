@@ -20,6 +20,7 @@ import {
   waitNoteChanges,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
+import { axeViolations } from "../test/axe";
 import {
   NotesPage,
   noteHref,
@@ -37,6 +38,23 @@ vi.mock("../lib/ipc/commands", () => ({
   propertyKinds: vi.fn(() => Promise.resolve([])),
   waitNoteChanges: vi.fn(),
   checkNoteChanges: vi.fn(() => Promise.resolve()),
+  notesTrash: vi.fn(() =>
+    Promise.resolve({
+      items: [
+        {
+          id: "20261217T165500Z",
+          name: "old.md",
+          folderPath: "",
+          folder: false,
+          link: false,
+          deleted: "2026-12-17T16:55:00Z",
+          restorable: true,
+        },
+      ],
+      total: 1,
+      readOnly: false,
+    }),
+  ),
 }));
 
 const listNotesMock = vi.mocked(listNotes);
@@ -492,11 +510,38 @@ test("the note list's width can be changed while it shows", async () => {
   fireEvent.keyDown(divider, { key: "ArrowRight" });
   expect(
     document
-      .querySelector<HTMLElement>('[data-columns="notes-list"]')
+      .querySelector<HTMLElement>('[data-columns~="notes-list"]')
       ?.style.getPropertyValue("--width-notes-list"),
   ).toBe("296px");
 
   fireEvent.click(screen.getByRole("button", { name: "Hide note list" }));
   expect(screen.queryByRole("separator")).toBeNull();
   window.localStorage.clear();
+});
+
+test("the Trash button shows the count and opens the trash beside the note", async () => {
+  window.localStorage.clear();
+  listNotesMock.mockResolvedValue(ready([note("a.md")]));
+  // Inside the app's main landmark, as in the shell, for axe.
+  const { hook } = memoryLocation({ path: "/notes" });
+  render(
+    <Router hook={hook}>
+      <main>
+        <NotesPage />
+      </main>
+    </Router>,
+  );
+  const button = await screen.findByRole("button", { name: "Trash (1)" });
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+
+  fireEvent.click(button);
+  const panel = screen.getByRole("region", { name: "Trash" });
+  expect(within(panel).getByText("old.md")).toBeDefined();
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("separator", { name: "Trash width" })).toBeDefined();
+  expect(await axeViolations()).toEqual([]);
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Close trash" }));
+  expect(screen.queryByRole("region", { name: "Trash" })).toBeNull();
+  expect(document.activeElement).toBe(button);
 });

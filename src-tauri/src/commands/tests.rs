@@ -1121,7 +1121,7 @@ fn only_the_newest_walk_counts() {
     assert_eq!(index.wait(&work.id), None);
 }
 
-fn opened_garden(dir: &Path) -> (Workspace, PathBuf) {
+pub(super) fn opened_garden(dir: &Path) -> (Workspace, PathBuf) {
     let garden = project(dir, "Garden", current(Kind::Project));
     let workspace = workspace(&dir.join("app"));
     added(&workspace, &garden.root);
@@ -1326,7 +1326,7 @@ fn note_errors_cross_ipc_as_their_own_kinds() {
     );
 }
 
-fn tree_paths(workspace: &Workspace) -> (Vec<String>, Vec<String>) {
+pub(super) fn tree_paths(workspace: &Workspace) -> (Vec<String>, Vec<String>) {
     match workspace.notes().expect("notes") {
         notes::NotesView::Ready {
             notes,
