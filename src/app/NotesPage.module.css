@@ -14,6 +14,8 @@
     flex-wrap: wrap;
     min-height: 0;
     height: 100%;
+    /* A divider at the end of a wrapped row reaches past the edge. */
+    overflow-x: clip;
   }
 
   .list {
@@ -31,8 +33,10 @@
     border-inline-end: var(--border-width) solid var(--color-border);
   }
 
+  /* Takes practically all free room beside the trash, which grows by 1 only to fill a
+     row of its own. */
   .open {
-    flex: 1 1 var(--size-path-min);
+    flex: 9999 1 var(--size-path-min);
     min-width: 0;
     height: 100%;
   }

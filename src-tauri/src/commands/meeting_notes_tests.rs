@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::CommandError;
 use super::editor::SaveState;
 use super::meeting_tests::{House, house};
+use super::note_trash::RestoreOutcome;
 use super::notes::NotesView;
 use super::tests::added;
 use crate::domain::projects::posts::{About, AgentChange, ChangeKind};
@@ -724,4 +725,59 @@ fn note_changes_count_towards_the_limit_of_a_minute() {
     let why = house.refused(&codex, "create_note", json!({ "path": "One.md" }));
     assert!(why.contains("Too many changes"), "{why}");
     assert!(!house.path("One.md").exists());
+}
+
+#[test]
+fn a_note_an_agent_trashed_comes_back_with_its_text_links_and_search_hits() {
+    let house = house();
+    let codex = house.agent("Codex");
+    let text = "# Frost\nCover the beds. See [[Cellar]].\n";
+    for (path, text) in [
+        ("Winter/Frost.md", text),
+        ("Winter/Cellar.md", "Potatoes."),
+        ("Todo.md", "Read [[Frost]] first."),
+    ] {
+        house.done(&codex, "create_note", json!({ "path": path, "text": text }));
+    }
+    let workspace = &house.reception.workspace;
+    let hits = || -> Vec<String> {
+        let found = workspace.search("cover the beds").expect("search");
+        found.notes.into_iter().map(|hit| hit.path).collect()
+    };
+    let links_to = |path: &str| -> Vec<String> {
+        let found = workspace.backlinks(path).expect("backlinks");
+        found.into_iter().map(|source| source.path).collect()
+    };
+    assert_eq!(hits(), ["Winter/Frost.md"]);
+    assert_eq!(links_to("Winter/Frost.md"), ["Todo.md"]);
+    assert_eq!(links_to("Winter/Cellar.md"), ["Winter/Frost.md"]);
+
+    let version = house.version(&codex, "Winter/Frost.md");
+    house.done(
+        &codex,
+        "trash_note",
+        json!({ "path": "Winter/Frost.md", "version": version }),
+    );
+    assert!(hits().is_empty());
+    assert!(links_to("Winter/Cellar.md").is_empty());
+
+    let trash = workspace.notes_trash().expect("trash");
+    assert_eq!(trash.total, 1);
+    let item = &trash.items[0];
+    assert_eq!(item.name, "Frost.md");
+    assert_eq!(item.folder_path.as_deref(), Some("Winter"));
+    let back = workspace
+        .restore_trashed_note(&item.id, None)
+        .expect("restored");
+    assert_eq!(
+        back,
+        RestoreOutcome::Restored {
+            path: "Winter/Frost.md".to_owned()
+        }
+    );
+    assert_eq!(house.file("Winter/Frost.md"), text);
+    assert!(house.listed().contains(&"Winter/Frost.md".to_owned()));
+    assert_eq!(hits(), ["Winter/Frost.md"]);
+    assert_eq!(links_to("Winter/Frost.md"), ["Todo.md"]);
+    assert_eq!(links_to("Winter/Cellar.md"), ["Winter/Frost.md"]);
 }

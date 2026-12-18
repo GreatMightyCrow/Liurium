@@ -85,18 +85,56 @@ test("items show their name, old place, and when they were deleted", () => {
   expect(document.activeElement).toBe(
     within(panel).getByRole("heading", { name: "Trash" }),
   );
-  expect(row("plan.md").textContent).toContain("In Ideas");
-  expect(row("plan.md").querySelector("time")?.getAttribute("datetime")).toBe(
-    "2026-12-17T16:55:00Z",
+  // Read out with the name; a tooltip shows it.
+  expect(row("plan.md").textContent).toMatch(
+    /^plan\.md, from Ideas, deleted .*2026/,
   );
-  expect(row("Archive").textContent).toContain("Top of the project");
-  expect(row("odd").textContent).toContain("Place unknown, time unknown");
+  expect(row("Archive").textContent).toContain("from the top of the project");
+  expect(row("odd").textContent).toBe("odd, place unknown, time unknown");
   expect(
-    within(row("odd")).queryByRole("button", { name: "Restore" }),
+    within(row("plan.md")).getByRole("button", { name: "Restore to Ideas" }),
+  ).toBeDefined();
+  expect(
+    within(row("odd")).queryByRole("button", { name: /^Restore/ }),
   ).toBeNull();
   expect(
     within(row("odd")).getByRole("button", { name: "Delete for good…" }),
   ).toBeDefined();
+});
+
+test("items stand under the day they were deleted", () => {
+  const at = (daysAgo: number) => {
+    const now = new Date();
+    return new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - daysAgo,
+      0,
+      0,
+      1,
+    ).toISOString();
+  };
+  renderPanel(
+    ready([
+      item("a.md", { deleted: at(0) }),
+      item("b.md", { deleted: at(1) }),
+      item("c.md", { deleted: at(2) }),
+      item("d.md", { deleted: at(40) }),
+      item("e.md", { deleted: null }),
+    ]),
+  );
+  const groups = screen.getAllByRole("heading", { level: 3 }).map((heading) => [
+    heading.textContent,
+    ...within(heading.parentElement as HTMLElement)
+      .getAllByRole("listitem")
+      .map((element) => element.textContent.slice(0, 4)),
+  ]);
+  expect(groups).toEqual([
+    ["Today", "a.md"],
+    ["Yesterday", "b.md"],
+    ["Older", "c.md", "d.md"],
+    ["Time unknown", "e.md"],
+  ]);
 });
 
 test("the empty, loading, failed, and write-protected states say so", () => {
@@ -131,7 +169,9 @@ test("the empty, loading, failed, and write-protected states say so", () => {
 
   renderPanel(ready([item("plan.md")], { readOnly: true }));
   expect(screen.getByText(/This project is write-protected/)).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+  // Nothing in the list takes focus, so the list does, to scroll by keyboard.
+  expect(screen.getByRole("list").closest("[tabindex='0']")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: /^Restore/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete for good…" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Empty trash…" })).toBeNull();
 });
@@ -140,7 +180,7 @@ test("an item is restored to its place", async () => {
   restoreMock.mockResolvedValue({ state: "restored", path: "Ideas/plan.md" });
   const { onChanged } = renderPanel(ready([item("plan.md")]));
   fireEvent.click(
-    within(row("plan.md")).getByRole("button", { name: "Restore" }),
+    within(row("plan.md")).getByRole("button", { name: /^Restore/ }),
   );
   expect(restoreMock).toHaveBeenCalledWith("20261217T165500Z-plan.md");
   expect((await screen.findByRole("status")).textContent).toBe(
@@ -157,15 +197,12 @@ test("a taken place asks for another name, with a free one proposed", async () =
   });
   const { onChanged } = renderPanel(ready([item("plan.md")]));
   fireEvent.click(
-    within(row("plan.md")).getByRole("button", { name: "Restore" }),
+    within(row("plan.md")).getByRole("button", { name: /^Restore/ }),
   );
   const dialog = await screen.findByRole("dialog", {
-    name: "Restore “plan.md”",
+    name: "“plan.md” already exists",
   });
-  expect(dialog.textContent).toContain(
-    "“plan.md” already exists in Ideas. Nothing is replaced",
-  );
-  const field = within(dialog).getByRole("textbox", { name: "Name" });
+  const field = within(dialog).getByRole("textbox", { name: "Restore as" });
   expect((field as HTMLInputElement).value).toBe("plan 2.md");
 
   // Taken again: the next free name is proposed.
@@ -239,10 +276,10 @@ test("a link is said to be one and can only be deleted", async () => {
     ready([item("Out", { link: true, folder: false, restorable: false })]),
   );
   expect(row("Out").textContent).toContain(
-    "A link to another place. It can only be deleted.",
+    "A link to another place, it can only be deleted",
   );
   expect(
-    within(row("Out")).queryByRole("button", { name: "Restore" }),
+    within(row("Out")).queryByRole("button", { name: /^Restore/ }),
   ).toBeNull();
   fireEvent.click(
     within(row("Out")).getByRole("button", { name: "Delete for good…" }),
@@ -258,7 +295,7 @@ test("emptying asks with the count and says what stayed", async () => {
   renderPanel(ready([item("a.md"), item("b.md")], { total: 1200 }));
   expect(
     screen.getByText(
-      "And 1,198 items more, older ones. They show here when newer ones are gone.",
+      "Not shown: 1,198 older. Restore or delete newer items to see more.",
     ),
   ).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Empty trash…" }));
@@ -271,7 +308,49 @@ test("emptying asks with the count and says what stayed", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Empty trash" }));
   expect(emptyMock).toHaveBeenCalledTimes(1);
   expect((await screen.findByRole("status")).textContent).toBe(
-    "1 item deleted. 1 item could not be deleted; they may be write-protected or open in another program.",
+    "1 item deleted. 1 item could not be deleted; it may be write-protected or open in another program.",
+  );
+});
+
+test("focus stays in the panel after an action and returns to the button after Keep", async () => {
+  restoreMock.mockResolvedValue({ state: "restored", path: "Ideas/a.md" });
+  deleteMock.mockResolvedValue(undefined);
+  renderPanel(ready([item("a.md"), item("b.md")]));
+  const heading = screen.getByRole("heading", { name: "Trash" });
+
+  const restoreButton = within(row("a.md")).getByRole("button", {
+    name: "Restore to Ideas",
+  });
+  restoreButton.focus();
+  fireEvent.click(restoreButton);
+  await screen.findByText("“a.md” is back.");
+  expect(document.activeElement).toBe(heading);
+
+  const deleteButton = within(row("b.md")).getByRole("button", {
+    name: "Delete for good…",
+  });
+  deleteButton.focus();
+  fireEvent.click(deleteButton);
+  fireEvent.click(await screen.findByRole("button", { name: "Keep" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(deleteButton);
+  });
+
+  fireEvent.click(deleteButton);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Delete for good" }),
+  );
+  await screen.findByText("“b.md” is gone.");
+  await waitFor(() => {
+    expect(document.activeElement).toBe(heading);
+  });
+});
+
+test("emptying a trash with one item speaks of one", async () => {
+  renderPanel(ready([item("a.md")]));
+  fireEvent.click(screen.getByRole("button", { name: "Empty trash…" }));
+  expect((await screen.findByRole("dialog")).textContent).toContain(
+    "The one item in the trash is deleted for good. It cannot be restored afterwards.",
   );
 });
 

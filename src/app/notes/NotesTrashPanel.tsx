@@ -1,5 +1,12 @@
-import { FileText, Folder, Link2, RotateCcw, X } from "lucide-react";
-import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
+import { FileText, Folder, Link2, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  type RefObject,
+  type SubmitEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   deleteTrashedNote,
   emptyNotesTrash,
@@ -13,7 +20,7 @@ import { Button } from "../../ui/Button";
 import { Dialog, DialogClose } from "../../ui/Dialog";
 import { IconButton } from "../../ui/IconButton";
 import { TextField } from "../../ui/TextField";
-import { ago } from "../ago";
+import { Tooltip } from "../../ui/Tooltip";
 import { commandErrorMessage } from "../commandErrorMessage";
 import styles from "./NotesTrashPanel.module.css";
 
@@ -61,13 +68,61 @@ function items(n: number): string {
   return `${count.format(n)} ${n === 1 ? "item" : "items"}`;
 }
 
-function placeOf(item: TrashedNote): string {
-  if (item.folderPath === null) {
-    return "Place unknown";
+function placeName(item: TrashedNote): string {
+  return item.folderPath === null || item.folderPath === ""
+    ? "the top of the project"
+    : item.folderPath;
+}
+
+/** Tells items of one name apart when one is about to go for good. */
+function fromPlace(item: TrashedNote): string {
+  return item.folderPath === null || item.folderPath === ""
+    ? ""
+    : `From ${item.folderPath}. `;
+}
+
+/** Where an item was and when it was deleted, for its tooltip and screen readers. */
+function aboutItem(item: TrashedNote): string {
+  const place =
+    item.folderPath === null
+      ? "place unknown"
+      : item.folderPath === ""
+        ? "from the top of the project"
+        : `from ${item.folderPath}`;
+  const time =
+    item.deleted === null
+      ? "time unknown"
+      : `deleted ${fullTime.format(new Date(item.deleted))}`;
+  const link = item.link
+    ? ". A link to another place, it can only be deleted"
+    : "";
+  return `${place}, ${time}${link}`;
+}
+
+/** The items under the day they were deleted, in the order they come. */
+function byDay(
+  listed: readonly TrashedNote[],
+  now: Date,
+): [string, TrashedNote[]][] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const days = new Map<string, TrashedNote[]>(
+    ["Today", "Yesterday", "Older", "Time unknown"].map((day) => [day, []]),
+  );
+  for (const item of listed) {
+    const deleted = item.deleted === null ? null : new Date(item.deleted);
+    const day =
+      deleted === null
+        ? "Time unknown"
+        : deleted >= today
+          ? "Today"
+          : deleted >= yesterday
+            ? "Yesterday"
+            : "Older";
+    days.get(day)?.push(item);
   }
-  return item.folderPath === ""
-    ? "Top of the project"
-    : `In ${item.folderPath}`;
+  return [...days].filter(([, members]) => members.length > 0);
 }
 
 type Asking =
@@ -89,7 +144,11 @@ export function NotesTrashPanel({
   onChanged,
   onClose,
 }: NotesTrashPanelProps) {
+  const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  /** Where focus goes when a dialog closes: the button that asked, or the heading
+   *  when that button goes away with its row. */
+  const returnTo = useRef<HTMLElement | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [busy, setBusy] = useState(false);
   /** The outcome of the last action, said once. */
@@ -100,6 +159,28 @@ export function NotesTrashPanel({
   useEffect(() => {
     heading.current?.focus();
   }, []);
+
+  const rememberButton = () => {
+    const focused = document.activeElement;
+    returnTo.current = focused instanceof HTMLElement ? focused : null;
+  };
+  const ask = (next: Asking) => {
+    rememberButton();
+    setAsking(next);
+  };
+
+  // The button that was used is gone or was switched off, which loses the focus. It
+  // stays in the panel, unless the user has gone elsewhere meanwhile.
+  const keepFocus = () => {
+    const focused = document.activeElement;
+    if (
+      focused === null ||
+      focused === document.body ||
+      panel.current?.contains(focused) === true
+    ) {
+      heading.current?.focus();
+    }
+  };
 
   const act = (
     action: () => Promise<string | null>,
@@ -112,6 +193,7 @@ export function NotesTrashPanel({
         setBusy(false);
         if (text !== null) {
           setSaid({ text, problem: false });
+          keepFocus();
         }
         onChanged();
       },
@@ -121,12 +203,14 @@ export function NotesTrashPanel({
           text: `${failed} ${commandErrorMessage(errorOf(reason))}`,
           problem: true,
         });
+        keepFocus();
         onChanged();
       },
     );
   };
 
   const restore = (item: TrashedNote) => {
+    rememberButton();
     void act(async () => {
       const outcome = await restoreTrashedNote(item.id);
       if (outcome.state === "taken") {
@@ -146,6 +230,7 @@ export function NotesTrashPanel({
     if (asking === null || asking.kind === "rename") {
       return;
     }
+    returnTo.current = heading.current;
     setAsking(null);
     if (asking.kind === "delete") {
       const { item } = asking;
@@ -159,15 +244,21 @@ export function NotesTrashPanel({
           emptyNotesTrash().then(({ removed, left }) =>
             left === 0
               ? `${items(removed)} deleted.`
-              : `${items(removed)} deleted. ${items(left)} could not be deleted; they may be write-protected or open in another program.`,
+              : `${items(removed)} deleted. ${items(left)} could not be deleted; ${left === 1 ? "it" : "they"} may be write-protected or open in another program.`,
           ),
         "The trash was not emptied.",
       );
     }
   };
 
+  const readOnlyList =
+    state.status === "ready" && state.trash.readOnly && state.trash.total > 0;
+  const emptiable =
+    state.status === "ready" && !state.trash.readOnly ? state.trash.total : 0;
+
   return (
     <section
+      ref={panel}
       className={styles.panel}
       aria-label="Trash"
       onKeyDown={(event) => {
@@ -182,28 +273,42 @@ export function NotesTrashPanel({
         </h2>
         <IconButton icon={X} label="Close trash" size="sm" onClick={onClose} />
       </header>
-      <div className={styles.body}>
+      {/* Without buttons in it, the list itself takes focus, so keys can scroll it. */}
+      <div className={styles.body} tabIndex={readOnlyList ? 0 : undefined}>
         <Body
           state={state}
           busy={busy}
           now={new Date()}
           onRestore={restore}
           onDelete={(item) => {
-            setAsking({ kind: "delete", item });
-          }}
-          onEmpty={(total) => {
-            setAsking({ kind: "empty", total });
+            ask({ kind: "delete", item });
           }}
         />
-        {said !== null && (
-          <p
-            className={said.problem ? styles.problem : styles.said}
-            role={said.problem ? "alert" : "status"}
-          >
-            {said.text}
-          </p>
-        )}
       </div>
+      {(said !== null || emptiable > 0) && (
+        <footer className={styles.footer}>
+          {said !== null && (
+            <p
+              className={said.problem ? styles.problem : styles.quiet}
+              role={said.problem ? "alert" : "status"}
+            >
+              {said.text}
+            </p>
+          )}
+          {emptiable > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                ask({ kind: "empty", total: emptiable });
+              }}
+            >
+              Empty trash…
+            </Button>
+          )}
+        </footer>
+      )}
       {asking !== null && asking.kind !== "rename" && (
         <Dialog
           open
@@ -217,10 +322,13 @@ export function NotesTrashPanel({
               ? asking.item.link
                 ? "The link is removed; what it points to stays. This cannot be undone."
                 : asking.item.folder
-                  ? "The folder and everything in it cannot be restored afterwards."
-                  : "It cannot be restored afterwards."
-              : `All ${items(asking.total)} in the trash are deleted for good. They cannot be restored afterwards.`
+                  ? `${fromPlace(asking.item)}The folder and everything in it cannot be restored afterwards.`
+                  : `${fromPlace(asking.item)}It cannot be restored afterwards.`
+              : asking.total === 1
+                ? "The one item in the trash is deleted for good. It cannot be restored afterwards."
+                : `All ${items(asking.total)} in the trash are deleted for good. They cannot be restored afterwards.`
           }
+          finalFocus={returnTo}
           onOpenChange={(open) => {
             if (!open) {
               setAsking(null);
@@ -239,10 +347,12 @@ export function NotesTrashPanel({
       {asking?.kind === "rename" && (
         <RestoreAs
           asking={asking}
+          finalFocus={returnTo}
           onClose={() => {
             setAsking(null);
           }}
           onRestored={(path) => {
+            returnTo.current = heading.current;
             setAsking(null);
             setSaid({
               text: `“${asking.item.name}” is back as ${path}.`,
@@ -262,14 +372,12 @@ function Body({
   now,
   onRestore,
   onDelete,
-  onEmpty,
 }: {
   state: TrashState;
   busy: boolean;
   now: Date;
   onRestore: (item: TrashedNote) => void;
   onDelete: (item: TrashedNote) => void;
-  onEmpty: (total: number) => void;
 }) {
   if (state.status === "loading") {
     return <p className={styles.quiet}>Looking into the trash…</p>;
@@ -290,33 +398,20 @@ function Body({
           changed.
         </p>
       )}
-      {total === 0 ? (
+      {total === 0 && (
         <p className={styles.quiet}>
           The trash is empty. Deleted notes and folders wait here until you
           restore them or delete them for good.
         </p>
-      ) : (
-        <>
-          {!readOnly && (
-            <div>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  onEmpty(total);
-                }}
-              >
-                Empty trash…
-              </Button>
-            </div>
-          )}
+      )}
+      {byDay(listed, now).map(([day, members]) => (
+        <section key={day}>
+          <h3 className={styles.day}>{day}</h3>
           <ul className={styles.list}>
-            {listed.map((item) => (
+            {members.map((item) => (
               <Row
                 key={item.id}
                 item={item}
-                now={now}
                 actions={!readOnly}
                 busy={busy}
                 onRestore={onRestore}
@@ -324,88 +419,65 @@ function Body({
               />
             ))}
           </ul>
-          {total > listed.length && (
-            <p className={styles.quiet}>
-              {`And ${items(total - listed.length)} more, older ones. They show here when newer ones are gone.`}
-            </p>
-          )}
-        </>
+        </section>
+      ))}
+      {total > listed.length && (
+        <p className={styles.quiet}>
+          {`Not shown: ${count.format(total - listed.length)} older. Restore or delete newer items to see more.`}
+        </p>
       )}
     </>
   );
 }
 
+// One line per item (owner, 2026-12-18): the old place and the time show when pointing
+// at the name, and are read out with it.
 function Row({
   item,
-  now,
   actions,
   busy,
   onRestore,
   onDelete,
 }: {
   item: TrashedNote;
-  now: Date;
   actions: boolean;
   busy: boolean;
   onRestore: (item: TrashedNote) => void;
   onDelete: (item: TrashedNote) => void;
 }) {
   const Icon = item.link ? Link2 : item.folder ? Folder : FileText;
-  const deleted = item.deleted === null ? null : new Date(item.deleted);
+  const about = aboutItem(item);
   return (
     <li className={styles.row}>
-      <span className={styles.name}>
-        <Icon className={styles.mark} strokeWidth={1.5} aria-hidden />
-        {item.name}
-      </span>
-      <span className={styles.meta}>
-        {placeOf(item)}
-        {", "}
-        {deleted === null ? (
-          "time unknown"
-        ) : (
-          <time
-            dateTime={item.deleted ?? undefined}
-            title={fullTime.format(deleted)}
-          >
-            {ago(deleted, now)}
-          </time>
-        )}
-      </span>
-      {item.link && (
-        <span className={styles.meta}>
-          A link to another place. It can only be deleted.
+      <Tooltip label={`${item.name}, ${about}`}>
+        <span className={styles.name}>
+          <Icon className={styles.mark} strokeWidth={1.5} aria-hidden />
+          <span className={styles.nameText}>{item.name}</span>
+          <span className={styles.readOut}>{`, ${about}`}</span>
         </span>
-      )}
+      </Tooltip>
       {actions && (
         <span className={styles.actions}>
           {item.restorable && (
-            <Button
+            <IconButton
+              icon={RotateCcw}
+              label={`Restore to ${placeName(item)}`}
               size="sm"
-              variant="ghost"
               disabled={busy}
               onClick={() => {
                 onRestore(item);
               }}
-            >
-              <RotateCcw
-                className={styles.mark}
-                strokeWidth={1.5}
-                aria-hidden
-              />
-              Restore
-            </Button>
+            />
           )}
-          <Button
+          <IconButton
+            icon={Trash2}
+            label="Delete for good…"
             size="sm"
-            variant="ghost"
             disabled={busy}
             onClick={() => {
               onDelete(item);
             }}
-          >
-            Delete for good…
-          </Button>
+          />
         </span>
       )}
     </li>
@@ -414,10 +486,12 @@ function Row({
 
 function RestoreAs({
   asking,
+  finalFocus,
   onClose,
   onRestored,
 }: {
   asking: Extract<Asking, { kind: "rename" }>;
+  finalFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRestored: (path: string) => void;
 }) {
@@ -425,11 +499,6 @@ function RestoreAs({
   const [name, setName] = useState(asking.proposal);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
-  const where =
-    asking.item.folderPath === null || asking.item.folderPath === ""
-      ? "at the top of the project"
-      : `in ${asking.item.folderPath}`;
-
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
@@ -456,8 +525,8 @@ function RestoreAs({
   return (
     <Dialog
       open
-      title={`Restore “${asking.item.name}”`}
-      description={`“${asking.taken}” already exists ${where}. Nothing is replaced: restore it under another name.`}
+      title={`“${asking.taken}” already exists`}
+      finalFocus={finalFocus}
       onOpenChange={(open) => {
         if (!open) {
           onClose();
@@ -479,7 +548,7 @@ function RestoreAs({
     >
       <form id={formId} onSubmit={submit}>
         <TextField
-          label="Name"
+          label="Restore as"
           value={name}
           error={error}
           autoFocus
