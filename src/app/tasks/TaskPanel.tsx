@@ -110,6 +110,8 @@ interface TaskPanelProps {
   onClose: () => void;
   onTrash: (task: string) => void;
   onOpenNote: (path: string) => void;
+  /** Hands the task's text over to the start of an agent's session (M5-007). */
+  onStartAgent: (text: string) => void;
 }
 
 // Everything about one task, beside the board (M4-004). Changes save by themselves,
@@ -123,6 +125,7 @@ export function TaskPanel({
   onClose,
   onTrash,
   onOpenNote,
+  onStartAgent,
 }: TaskPanelProps) {
   const [draft, setDraft] = useState<TaskFields | null>(null);
   const [loadError, setLoadError] = useState<CommandError | null>(null);
@@ -389,19 +392,33 @@ export function TaskPanel({
                 ? "Not saved. The task keeps being changed by others."
                 : `Not saved. ${commandErrorMessage(status.error)}`)}
           </p>
-          {!readOnly && (
+          <div className={styles.actions}>
             <Button
-              className={styles.trash}
-              variant="ghost"
               size="sm"
               onClick={() => {
-                onTrash(task);
+                onStartAgent(
+                  [draft.title, draft.description]
+                    .map((part) => part.trim())
+                    .filter((part) => part !== "")
+                    .join("\n\n"),
+                );
               }}
             >
-              <Trash2 className={styles.mark} strokeWidth={1.5} aria-hidden />
-              Move to trash
+              Start agent…
             </Button>
-          )}
+            {!readOnly && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onTrash(task);
+                }}
+              >
+                <Trash2 className={styles.mark} strokeWidth={1.5} aria-hidden />
+                Move to trash
+              </Button>
+            )}
+          </div>
           <TaskPosts task={task} readOnly={readOnly} />
         </div>
       )}

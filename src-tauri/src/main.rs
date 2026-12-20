@@ -3,11 +3,15 @@
 
 fn main() {
     // Before anything of the app: no window, no plugin, no app.db (M5-012).
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|first| first == liurium_lib::meeting::helper::ARGUMENT)
-    {
-        return liurium_lib::help_agent();
+    let first = std::env::args_os().nth(1);
+    if let Some(first) = first {
+        if first == liurium_lib::meeting::helper::ARGUMENT {
+            return liurium_lib::help_agent();
+        }
+        // An agent that Liurium itself started (M5-007).
+        if first == liurium_lib::agents::claude::door::ARGUMENT {
+            return liurium_lib::agents::claude::door::help();
+        }
     }
     liurium_lib::run()
 }

@@ -1,8 +1,9 @@
 import { MessagesSquare } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useLocation } from "wouter";
 import {
   allowAgents,
+  getCurrentProject,
   type MeetingView,
   type TaskName,
 } from "../lib/ipc/commands";
@@ -17,10 +18,14 @@ import { Composer } from "./agents/Composer";
 import { ConnectDialog } from "./agents/ConnectDialog";
 import { lastId } from "./agents/conversation";
 import { newBookmark } from "./agents/Log";
+import { Session } from "./agents/Session";
+import { clearSessionRequest, sessionRequest } from "./agents/sessionRequest";
+import { StartSession } from "./agents/StartSession";
 import { Talk } from "./agents/Talk";
 import { TaskThread } from "./agents/TaskThread";
 import { useConversation } from "./agents/useConversation";
 import { errorOf, useMeeting } from "./agents/useMeeting";
+import { useSessions } from "./agents/useSessions";
 import { commandErrorMessage } from "./commandErrorMessage";
 import { useColumn } from "./layoutChoice";
 import { requestTask } from "./tasks/taskRequest";
@@ -29,8 +34,8 @@ type Ready = Extract<MeetingView, { state: "ready" }>;
 
 // Agents outside Liurium, such as Claude Code or Codex in VS Code (M5-012), and what
 // they and the user write to each other (M5-014, draft 9): one chat for everyone, in
-// which every task has its thread. A thread takes the chat's place; who is here and all
-// threads stay beside it.
+// which every task has its thread. A thread takes the chat's place, and so does a session
+// that the user starts here (M5-007); the lists of all of them stay beside it.
 export function AgentsPage() {
   const { meeting, reload } = useMeeting();
   const [, navigate] = useLocation();
@@ -111,6 +116,19 @@ function Project({
   const [read, setRead] = useState(0);
   const [cameFrom, setCameFrom] = useState<string | null>(null);
   const { allowed, helper } = view;
+  const {
+    sessions,
+    revision,
+    error: sessionsError,
+    reload,
+  } = useSessions(view.project);
+  const [session, setSession] = useState<number | null>(null);
+  const folder = useFolder(view.project);
+  // A task's text may wait here (M5-007). It is only shown, never sent by itself.
+  const [asked] = useState(sessionRequest);
+  useEffect(clearSessionRequest, []);
+  const [starting, setStarting] = useState(asked !== null);
+  const [text, setText] = useState(asked ?? "");
   const openTask = (id: string) => {
     requestTask(id);
     navigate("/tasks");
@@ -118,16 +136,54 @@ function Project({
   const posts = conversation?.posts ?? [];
   const threads = conversation?.threads ?? [];
   const openThread = (task: TaskName) => {
-    if (thread === null) {
+    if (thread === null && session === null) {
       setRead(lastId(posts));
     }
+    setSession(null);
     setThread(task);
+  };
+  const openSession = (id: number) => {
+    if (thread === null && session === null) {
+      setRead(lastId(posts));
+    }
+    setThread(null);
+    setSession(id);
   };
   const silent =
     conversation !== null &&
     posts.length + threads.length + conversation.changes.length === 0;
   // Switched off and nothing to read: only what the switch means.
   const meaning = !allowed && (conversation === null ? error === null : silent);
+  // Sessions do not need the switch, which is for agents from elsewhere.
+  const alone =
+    meaning && session === null && (sessions === null || sessions.length === 0);
+  const explained = (
+    <div id={meaningId} className={styles.meaning}>
+      <p>
+        Switched on, Claude Code, Codex and other agents that run in this
+        project’s folder can work with {view.name} without asking each time:
+      </p>
+      <ul>
+        <li>read all its notes and tasks,</li>
+        <li>
+          add, change and move notes, and put them in the project’s trash,
+        </li>
+        <li>
+          add, change and move tasks and columns, but never delete a task for
+          good,
+        </li>
+        <li>write to each other and to you on this page.</li>
+      </ul>
+      <p>
+        What they read goes to the AI service behind them. Before an agent’s
+        first change Liurium keeps a copy of the tasks, and before each change
+        to a note the text it had, so you can restore it here.
+      </p>
+      <p>
+        A session you start here with New session does not need this switch.
+      </p>
+    </div>
+  );
 
   return (
     <Page
@@ -140,6 +196,15 @@ function Project({
             onChanged={onChanged}
           />
           {allowed && helper !== null && <ConnectDialog helper={helper} />}
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              setStarting(true);
+            }}
+          >
+            New session
+          </Button>
         </>
       }
     >
@@ -154,33 +219,40 @@ function Project({
           try again.
         </p>
       )}
-      {meaning ? (
-        <div id={meaningId} className={styles.meaning}>
-          <p>
-            Switched on, Claude Code, Codex and other agents that run in this
-            project’s folder can work with {view.name} without asking each time:
-          </p>
-          <ul>
-            <li>read all its notes and tasks,</li>
-            <li>
-              add, change and move notes, and put them in the project’s trash,
-            </li>
-            <li>
-              add, change and move tasks and columns, but never delete a task
-              for good,
-            </li>
-            <li>write to each other and to you on this page.</li>
-          </ul>
-          <p>
-            What they read goes to the AI service behind them. Before an agent’s
-            first change Liurium keeps a copy of the tasks, and before each
-            change to a note the text it had, so you can restore it here.
-          </p>
-        </div>
+      <StartSession
+        open={starting}
+        onOpenChange={setStarting}
+        project={view.project}
+        folder={folder}
+        text={text}
+        onText={setText}
+        onStarted={(id) => {
+          setText("");
+          openSession(id);
+          reload();
+        }}
+      />
+      {alone ? (
+        explained
       ) : (
         <div className={styles.columns} {...panelWidth}>
           <div className={styles.conversation}>
-            {thread === null ? (
+            {session !== null ? (
+              <Session
+                key={session}
+                id={session}
+                info={sessions?.find(({ id }) => id === session)}
+                revision={revision}
+                folder={folder}
+                backLabel={meaning ? "Back" : "Back to chat"}
+                onBack={() => {
+                  setCameFrom(null);
+                  setSession(null);
+                }}
+              />
+            ) : thread === null && meaning ? (
+              <div className={styles.explained}>{explained}</div>
+            ) : thread === null ? (
               <>
                 <Talk
                   project={view.project}
@@ -196,8 +268,8 @@ function Project({
                 />
                 {allowed && (
                   <Composer
-                    project={view.project}
-                    task={null}
+                    place={`${view.project}/`}
+                    label="Write to everyone"
                     send={(text) => chat.send(text, null)}
                   />
                 )}
@@ -225,6 +297,10 @@ function Project({
           </div>
           <Divider label="Panel width" column={panelColumn} of="after" />
           <AgentPanel
+            sessions={sessions}
+            sessionsFailed={sessionsError !== null}
+            openSession={session}
+            onOpenSession={openSession}
             agents={allowed ? view.agents : null}
             threads={threads}
             open={thread?.id ?? null}
@@ -234,6 +310,28 @@ function Project({
       )}
     </Page>
   );
+}
+
+/** The folder sessions read; `null` until it is known. */
+function useFolder(project: string): string | null {
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    getCurrentProject().then(
+      (open) => {
+        if (current && open.state === "open" && open.project.id === project) {
+          setFolder(open.project.folder);
+        }
+      },
+      () => {
+        // The dialog and the session then name the project without its folder.
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [project]);
+  return folder;
 }
 
 function AgentSwitch({

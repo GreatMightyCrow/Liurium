@@ -8,6 +8,7 @@ import {
 } from "../../lib/ipc/commands";
 import { type CommandError, CommandFailure } from "../../lib/ipc/errors";
 import { Button } from "../../ui/Button";
+import { useLeaveProject } from "../agents/leaveProject";
 import { commandErrorMessage } from "../commandErrorMessage";
 import styles from "./Dashboard.module.css";
 import { DashboardRefresh, useWidgetData, WidgetContent } from "./widget";
@@ -25,6 +26,7 @@ function errorOf(reason: unknown): CommandError {
 export function RecentProjects() {
   const { data, reload } = useWidgetData(listProjects);
   const refresh = useContext(DashboardRefresh);
+  const leave = useLeaveProject();
   const [, navigate] = useLocation();
   const [opening, setOpening] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -32,9 +34,12 @@ export function RecentProjects() {
   const open = (project: ProjectEntry) => {
     setOpening(project.id);
     setProblem(null);
-    openProject(project.id).then(
+    leave(() => openProject(project.id)).then(
       (info) => {
         setOpening(null);
+        if (info === null) {
+          return;
+        }
         // The sync warning (M2-010) is shown on the Projects page.
         if (info.syncedBy !== null) {
           navigate("/projects");

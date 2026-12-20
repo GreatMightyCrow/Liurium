@@ -1301,7 +1301,7 @@ fn closing_the_window_saves_the_draft_or_reports_what_is_unsaved() {
     std::fs::write(root.join("Plan.md"), "changed outside").expect("outside");
     assert_eq!(
         editor.save_before_close(),
-        editor::CloseCheck::Unsaved(CloseQuestion {
+        editor::CloseCheck::Unsaved(CloseQuestion::Note {
             name: "Plan.md".to_owned(),
             reason: CloseReason::ChangedOutside,
         })
@@ -1899,7 +1899,7 @@ fn the_check_at_focus_finds_changes_without_a_watcher_and_only_so_often() {
 // The question when the window closes (M3-016).
 
 fn waiting_question(workspace: &Workspace) -> u64 {
-    workspace.close_questions().ask(CloseQuestion {
+    workspace.close_questions().ask(CloseQuestion::Note {
         name: "Plan.md".to_owned(),
         reason: CloseReason::ChangedOutside,
     })
@@ -1993,7 +1993,7 @@ fn keep_both_writes_a_copy_and_closes_and_a_deleted_note_stays_deleted() {
     std::fs::remove_file(root.join("Plan.md")).expect("delete");
     assert_eq!(
         workspace.editor().save_before_close(),
-        editor::CloseCheck::Unsaved(CloseQuestion {
+        editor::CloseCheck::Unsaved(CloseQuestion::Note {
             name: "Plan.md".to_owned(),
             reason: CloseReason::DeletedOutside,
         })

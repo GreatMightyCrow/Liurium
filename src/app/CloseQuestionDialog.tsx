@@ -19,8 +19,9 @@ const reasonText: Record<CloseReason, string> = {
   notWritten: "Liurium could not write the file.",
 };
 
-// The question when the window closes and a note could not be saved (M3-016). It
-// lives in the shell because a draft can wait while another page is open. Rust stops
+// The question when the window closes and a note could not be saved (M3-016) or agents'
+// sessions are still open (M5-007). It lives in the shell because a draft or a session
+// can wait while another page is open. Rust stops
 // the close and waits for the answer; every way of closing ends up here.
 export function CloseQuestionDialog() {
   const [question, setQuestion] = useState<CloseQuestion | null>(null);
@@ -68,6 +69,11 @@ export function CloseQuestionDialog() {
 
   const answer = (choice: CloseChoice) => {
     setBusy(true);
+    // Closing goes on after the sessions are stopped, and may have put up the question
+    // about a note by the time this answer is in. That one stays.
+    const done = () => {
+      setQuestion((now) => (now === question ? null : now));
+    };
     // Typing from the last moments reaches Rust before it makes the copy.
     const ready = choice === "keepBoth" ? flushOpenNote() : Promise.resolve();
     ready
@@ -79,10 +85,10 @@ export function CloseQuestionDialog() {
         (outcome) => {
           // "closes": the window goes away by itself.
           if (outcome === "copyFailed") {
-            setQuestion(null);
+            done();
             setCopyFailed(true);
-          } else if (outcome === "stays") {
-            setQuestion(null);
+          } else if (outcome !== "closes") {
+            done();
           }
         },
         () => {
@@ -107,6 +113,38 @@ export function CloseQuestionDialog() {
   }
   if (question === null) {
     return null;
+  }
+  if (question.about === "sessions") {
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) {
+            answer("stay");
+          }
+        }}
+        title="Stop agent sessions?"
+        description={`${
+          question.count === 1
+            ? "An agent session is still open. Closing Liurium stops it."
+            : `${String(question.count)} agent sessions are still open. Closing Liurium stops them.`
+        } What was said there is not kept.`}
+        actions={
+          <>
+            <DialogClose disabled={busy}>Cancel</DialogClose>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                answer("stopSessions");
+              }}
+            >
+              Stop and close
+            </Button>
+          </>
+        }
+      />
+    );
   }
   const deleted = question.reason === "deletedOutside";
   return (

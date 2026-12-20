@@ -31,6 +31,9 @@ pub mod organize;
 pub mod projects;
 pub mod properties;
 pub mod search;
+pub mod sessions;
+#[cfg(test)]
+mod sessions_tests;
 pub mod settings;
 pub mod task_export;
 #[cfg(test)]

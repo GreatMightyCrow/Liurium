@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 pub use error::ProjectError;
 
+use crate::domain::agents;
 use crate::storage::{
     db::{self, DbError, Kind, OpenMode, PROJECT_DB},
     fs::{self as storage_fs, LIURIUM_DIR, ProjectRoot},
@@ -149,6 +150,7 @@ pub fn separate(app: &Connection, copy: &ProjectCopy) -> Result<Project, Project
     transaction.commit()?;
     project.id = id;
     project.name = name;
+    agents::copy_blocked(app, &copy.id, &project.id)?;
     // If the registry write fails now, the copy is a new project that is not listed
     // yet; adding it again lists it.
     register(app, &project)?;

@@ -307,7 +307,7 @@ impl Editor {
             Ok(Saved::Gone) => CloseReason::DeletedOutside,
             Ok(Saved::Draft) | Err(_) => CloseReason::NotWritten,
         };
-        CloseCheck::Unsaved(CloseQuestion { name, reason })
+        CloseCheck::Unsaved(CloseQuestion::Note { name, reason })
     }
 
     /// The user chose "keep both" while closing. Returns whether it was written.

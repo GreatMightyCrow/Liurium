@@ -1,6 +1,9 @@
 use serde::Serialize;
 
-use crate::domain::projects::{ProjectError, posts::PostError, tasks::TaskError};
+use crate::domain::{
+    agents::BlockError,
+    projects::{ProjectError, posts::PostError, tasks::TaskError},
+};
 use crate::storage::{
     db::DbError,
     fs::{FsError, PathRule},
@@ -84,6 +87,21 @@ pub enum CommandError {
     NotKept,
     /// The old text of a note is not kept any more (M5-015).
     KeptGone,
+    /// Agents' sessions run in the open project; they have to be stopped first (M5-007).
+    SessionsRunning,
+    /// As many sessions run as may at once (M5-007).
+    TooManySessions,
+    /// The agent's program could not be started (M5-007).
+    AgentNotStarted,
+    /// The session has ended, or the agent has not answered yet (M5-007).
+    NotYourTurn,
+    /// A message to an agent that is empty or longer than 64 KiB (M5-007).
+    InvalidMessage,
+    /// No program file Liurium starts: not an `.exe` on a drive of this computer, or one
+    /// inside the project (M5-007).
+    UnsuitableProgram,
+    /// The list of files kept from agents is full (M5-007).
+    TooManyBlocked,
     /// Nothing the user can act on.
     Internal,
 }
@@ -121,6 +139,16 @@ impl From<FsError> for CommandError {
             FsError::ReadOnly => Self::ReadOnly,
             FsError::TooLarge { max, .. } => Self::TooLarge { max_bytes: max },
             FsError::Io(_) => Self::Internal,
+        }
+    }
+}
+
+impl From<BlockError> for CommandError {
+    fn from(error: BlockError) -> Self {
+        match error {
+            BlockError::Db(error) => error.into(),
+            BlockError::Path(error) => error.into(),
+            BlockError::TooMany => Self::TooManyBlocked,
         }
     }
 }

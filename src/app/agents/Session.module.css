@@ -1,0 +1,250 @@
+@layer components {
+  .session {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .head {
+    display: grid;
+    /* Never wider than the page, or a long title would push Stop out of it. */
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+    gap: var(--space-1);
+    justify-items: start;
+    padding: var(--space-2) var(--space-5) var(--space-3);
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
+  /* Its arrow stands in line with the title below, the hover area around it. */
+  .back {
+    margin-inline-start: calc(var(--space-2) * -1);
+    color: var(--color-text);
+  }
+
+  .icon {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+
+  .about {
+    display: flex;
+    gap: var(--space-3);
+    align-items: start;
+    justify-content: space-between;
+    justify-self: stretch;
+  }
+
+  .title {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .stop {
+    flex: none;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    align-items: center;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  /* A low window, such as at 200 % zoom: one line each, so the text keeps room. The
+     whole title stands in the text as the first message. */
+  @media (max-height: 500px) {
+    .title,
+    .fact bdi {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .facts {
+      flex-wrap: nowrap;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+
+    /* Only the folder at the end gives way. */
+    .facts > :not(:last-child) {
+      flex: none;
+    }
+  }
+
+  .phase {
+    color: var(--color-text);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .fact {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .problem {
+    margin: 0;
+    padding: var(--space-3) var(--space-5) 0;
+    color: var(--color-danger);
+  }
+
+  .state {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .logArea {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .log {
+    /* The page reads places in it from its own top. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    overflow-y: auto;
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .log:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .log > * {
+    box-sizing: border-box;
+    flex: none;
+    width: 100%;
+    max-width: var(--size-session-text);
+  }
+
+  .unseen {
+    position: absolute;
+    inset-block-end: var(--space-3);
+    justify-self: center;
+    box-shadow: var(--shadow-popover);
+  }
+
+  .you {
+    padding: var(--space-3);
+    /* Only seen in Windows contrast themes, where the background is gone. */
+    border: var(--border-width) solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--color-message);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* In line with the text inside the user's block. */
+  .agent,
+  .looks,
+  .notice,
+  .hint {
+    padding-inline: calc(var(--space-3) + var(--border-width));
+  }
+
+  .agent {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .agent .hint {
+    padding-inline: 0;
+  }
+
+  .text {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .notice,
+  .hint {
+    margin: 0;
+  }
+
+  .hint {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .hint:empty {
+    display: none;
+  }
+
+  .looks {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .fold {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .fold:hover {
+    color: var(--color-text);
+  }
+
+  .fold[aria-expanded="true"] .icon {
+    rotate: 90deg;
+  }
+
+  .lookList {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .look {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-width: 0;
+  }
+
+  .verb {
+    flex: none;
+  }
+
+  .target {
+    min-width: 0;
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  .look[data-refused],
+  .look[data-refused] .target {
+    color: var(--color-danger);
+  }
+}

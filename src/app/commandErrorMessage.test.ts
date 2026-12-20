@@ -23,6 +23,13 @@ const every: CommandError[] = [
   { kind: "duplicateProject" },
   { kind: "invalidPost" },
   { kind: "tooManyPosts" },
+  { kind: "sessionsRunning" },
+  { kind: "tooManySessions" },
+  { kind: "agentNotStarted" },
+  { kind: "notYourTurn" },
+  { kind: "invalidMessage" },
+  { kind: "unsuitableProgram" },
+  { kind: "tooManyBlocked" },
   { kind: "internal" },
 ];
 

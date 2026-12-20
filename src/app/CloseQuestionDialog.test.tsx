@@ -43,7 +43,11 @@ beforeEach(() => {
   answerMock.mockResolvedValue("stays");
 });
 
-const CHANGED: CloseQuestion = { name: "Plan.md", reason: "changedOutside" };
+const CHANGED: CloseQuestion = {
+  about: "note",
+  name: "Plan.md",
+  reason: "changedOutside",
+};
 
 test("nothing shows until Rust asks, and a quiet wait only waits again", async () => {
   render(<CloseQuestionDialog />);
@@ -81,14 +85,14 @@ test("the question shows in Liurium's dialog and Rust is told it shows", async (
 test("each reason has its own words; a deleted note keeps a copy", async () => {
   render(<CloseQuestionDialog />);
 
-  asked({ name: "Plan.md", reason: "deletedOutside" });
+  asked({ about: "note", name: "Plan.md", reason: "deletedOutside" });
   const dialog = await screen.findByRole("dialog");
   expect(dialog.textContent).toContain("deleted or moved outside Liurium");
   expect(
     screen.getByRole("button", { name: "Keep copy and close" }),
   ).toBeDefined();
 
-  asked({ name: "Plan.md", reason: "notWritten" });
+  asked({ about: "note", name: "Plan.md", reason: "notWritten" });
   await waitFor(() => {
     expect(screen.getByRole("dialog").textContent).toContain(
       "could not write the file",
@@ -152,6 +156,78 @@ test("closing without saving and keeping both send their answers", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Keep both and close" }));
   await waitFor(() => {
     expect(answerMock).toHaveBeenCalledWith("keepBoth");
+  });
+});
+
+test("open sessions are named and only stopped on the user's word", async () => {
+  answerMock.mockImplementation((choice) =>
+    Promise.resolve(choice === "stopSessions" ? "asksAgain" : "stays"),
+  );
+  render(<CloseQuestionDialog />);
+  asked({ about: "sessions", count: 2 });
+  const dialog = await screen.findByRole("dialog", {
+    name: "Stop agent sessions?",
+  });
+  expect(dialog.textContent).toContain("2 agent sessions are still open.");
+  expect(answerMock.mock.calls).toEqual([["shown"]]);
+  expect(await axeViolations()).toEqual([]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Stop and close" }));
+
+  await waitFor(() => {
+    expect(answerMock).toHaveBeenCalledWith("stopSessions");
+  });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("Cancel lets the sessions go on", async () => {
+  render(<CloseQuestionDialog />);
+  asked({ about: "sessions", count: 1 });
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("An agent session is still open.");
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => {
+    expect(answerMock).toHaveBeenCalledWith("stay");
+  });
+  expect(answerMock).not.toHaveBeenCalledWith("stopSessions");
+});
+
+test("a note's question that comes before the answer about sessions stays", async () => {
+  let stopped: (outcome: "asksAgain") => void = () => undefined;
+  answerMock.mockImplementation((choice) =>
+    choice === "stopSessions"
+      ? new Promise((resolve) => {
+          stopped = resolve;
+        })
+      : Promise.resolve("stays"),
+  );
+  render(<CloseQuestionDialog />);
+  asked({ about: "sessions", count: 1 });
+  await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "Stop and close" }));
+  await waitFor(() => {
+    expect(answerMock).toHaveBeenCalledWith("stopSessions");
+    expect(waitMock).toHaveBeenCalledTimes(2);
+  });
+
+  asked(CHANGED);
+  await screen.findByRole("dialog", { name: "Unsaved changes" });
+  await act(async () => {
+    stopped("asksAgain");
+    await Promise.resolve();
+  });
+
+  expect(screen.getByRole("dialog", { name: "Unsaved changes" })).toBeDefined();
+  await waitFor(() => {
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Keep both and close",
+      }).disabled,
+    ).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import type { AddOutcome } from "./bindings/AddOutcome";
+import type { AgentProgram } from "./bindings/AgentProgram";
 import type { AgentStatus } from "./bindings/AgentStatus";
 import type { AppDataInfo } from "./bindings/AppDataInfo";
 import type { AppInfo } from "./bindings/AppInfo";
@@ -22,7 +23,11 @@ import type { PropertyKindChoice } from "./bindings/PropertyKindChoice";
 import type { Value as PropertyValue } from "./bindings/PropertyValue";
 import type { TagNotes } from "./bindings/TagNotes";
 import type { ChatRoom } from "./bindings/ChatRoom";
+import type { BlockedPaths } from "./bindings/BlockedPaths";
 import type { MeetingView } from "./bindings/MeetingView";
+import type { SessionList } from "./bindings/SessionList";
+import type { SessionStart } from "./bindings/SessionStart";
+import type { SessionView } from "./bindings/SessionView";
 import type { Post } from "./bindings/Post";
 import type { NoteGraph } from "./bindings/NoteGraph";
 import type { NotesView } from "./bindings/NotesView";
@@ -76,9 +81,11 @@ export type {
   SettingsView,
   TagNotes,
 };
+export type { AgentProgram } from "./bindings/AgentProgram";
 export type { AgentProvider } from "./bindings/AgentProvider";
 export type { Availability as AgentAvailability } from "./bindings/AgentAvailability";
 export type { AgentStatus } from "./bindings/AgentStatus";
+export type { BlockedPaths } from "./bindings/BlockedPaths";
 export type { DataStatus } from "./bindings/DataStatus";
 export type { AgentChange } from "./bindings/AgentChange";
 export type { ChatRoom } from "./bindings/ChatRoom";
@@ -86,6 +93,13 @@ export type { MeetingAgent } from "./bindings/MeetingAgent";
 export type { MeetingView } from "./bindings/MeetingView";
 export type { Post } from "./bindings/Post";
 export type { PostKind } from "./bindings/PostKind";
+export type { SessionEntry } from "./bindings/SessionEntry";
+export type { SessionInfo } from "./bindings/SessionInfo";
+export type { SessionList } from "./bindings/SessionList";
+export type { SessionLook } from "./bindings/SessionLook";
+export type { SessionPhase } from "./bindings/SessionPhase";
+export type { SessionStart } from "./bindings/SessionStart";
+export type { SessionView } from "./bindings/SessionView";
 export type { TaskName } from "./bindings/TaskName";
 export type { Thread } from "./bindings/Thread";
 export type { FrameStyle } from "./bindings/FrameStyle";
@@ -471,6 +485,82 @@ export function noteGraph(): Promise<NoteGraph> {
 /** Which coding agents could start now, and what is missing for the others. */
 export function agentAvailability(): Promise<AgentStatus[]> {
   return call("agent_availability");
+}
+
+/** The program a session would start. Looking it up starts nothing. */
+export function agentProgram(): Promise<AgentProgram> {
+  return call("agent_program");
+}
+
+/** Rust opens the file dialog; the page cannot name a program. `null` when the user
+ *  cancels. */
+export function chooseAgentProgram(): Promise<AgentProgram | null> {
+  return call("choose_agent_program");
+}
+
+/** Back to the usual place. */
+export function forgetAgentProgram(): Promise<AgentProgram> {
+  return call("forget_agent_program");
+}
+
+/** What sessions in the open project do not get to see. */
+export function blockedPaths(project: string): Promise<BlockedPaths> {
+  return call("blocked_paths", { project });
+}
+
+/** Blocks a file or folder below the project for sessions as well. */
+export function blockPath(
+  project: string,
+  path: string,
+): Promise<BlockedPaths> {
+  return call("block_path", { project, path });
+}
+
+/** Takes back one of the user's own entries. */
+export function unblockPath(
+  project: string,
+  path: string,
+): Promise<BlockedPaths> {
+  return call("unblock_path", { project, path });
+}
+
+/** Starts an agent's session with `prompt` as its first message (M5-007). Only on the
+ *  user's click: the text goes to the agent's provider. */
+export function startSession(
+  project: string,
+  prompt: string,
+): Promise<SessionStart> {
+  return call("start_session", { project, prompt });
+}
+
+/** The sessions of the open project since Liurium started. */
+export function sessionList(project: string): Promise<SessionList> {
+  return call("session_list", { project });
+}
+
+/** Answers with the next revision once any session changed, or after 30 seconds. */
+export function waitSessions(seen: number): Promise<number> {
+  return call("wait_sessions", { seen });
+}
+
+/** A session and what happened in it after `seen`. Its text is untrusted. */
+export function sessionView(id: number, seen: number): Promise<SessionView> {
+  return call("session_view", { id, seen });
+}
+
+/** The user's next message; refused while the agent still answers. */
+export function sayToSession(id: number, text: string): Promise<void> {
+  return call("say_to_session", { id, text });
+}
+
+/** Ends a session at once, with everything it started. */
+export function stopSession(id: number): Promise<void> {
+  return call("stop_session", { id });
+}
+
+/** Ends all of them and waits until nothing runs any more. Ask the user first. */
+export function stopSessions(): Promise<void> {
+  return call("stop_sessions");
 }
 
 /** The switch for outside agents and who is connected, for the open project. */

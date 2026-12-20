@@ -73,8 +73,8 @@ function PostsOfTask({
       )}
       {writing && (
         <Composer
-          project={project}
-          task={task}
+          place={`${project}/${task}`}
+          label="Write in this thread"
           send={(text) => send(text, task)}
         />
       )}

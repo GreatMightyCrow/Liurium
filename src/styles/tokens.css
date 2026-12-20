@@ -117,6 +117,8 @@
     --size-local-graph: 288px;
     /* Agents (M5-014): the widest speech bubble, and the tile with an agent's initials */
     --size-message: 520px;
+    /* The widest line of a session, which reads like a page (M5-007) */
+    --size-session-text: 720px;
     --size-agent-tile: 32px;
     --size-agent-tile-sm: 20px;
 

@@ -29,6 +29,7 @@ import {
 import { CommandFailure } from "../lib/ipc/errors";
 import { axeViolations } from "../test/axe";
 import { NotificationProvider } from "../ui/Notifications";
+import { clearSessionRequest, sessionRequest } from "./agents/sessionRequest";
 import { TasksPage } from "./TasksPage";
 
 // Agents outside Liurium change tasks while the board or a task is open (M5-014).
@@ -142,8 +143,10 @@ afterEach(() => {
 const field = (name: string) =>
   screen.findByRole<HTMLInputElement>("textbox", { name });
 
+let visited: string[] = [];
 async function open() {
-  const memory = memoryLocation({ path: "/tasks" });
+  const memory = memoryLocation({ path: "/tasks", record: true });
+  visited = memory.history;
   render(
     <NotificationProvider>
       <Router hook={memory.hook}>
@@ -312,4 +315,18 @@ test("a task's panel shows its thread and writes in it", async () => {
     expect(chatWrite).toHaveBeenCalledWith("p", "Do both", "1");
   });
   expect(updateTask).not.toHaveBeenCalled();
+});
+
+test("Start agent… takes the task's text along as it stands in the fields", async () => {
+  clearSessionRequest();
+  await open();
+  fireEvent.change(await field("Description"), {
+    target: { value: "Two spades deep" },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Start agent…" }));
+
+  expect(sessionRequest()).toBe("Dig\n\nTwo spades deep");
+  expect(visited[visited.length - 1]).toBe("/agents");
+  clearSessionRequest();
 });

@@ -126,6 +126,38 @@
     overflow-wrap: anywhere;
   }
 
+  h3.rowLabel {
+    margin: 0;
+    font-size: var(--font-size-base);
+  }
+
+  /* The button stands beside the input, not beside the lines below it. */
+  .add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: var(--space-3);
+    align-items: start;
+  }
+
+  .add > button {
+    margin-block-start: calc(
+      var(--font-size-base) * var(--line-height-base) + var(--space-1)
+    );
+  }
+
+  .entries {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .entry {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .zoom {
     display: flex;
     gap: var(--space-2);

@@ -38,7 +38,7 @@ pnpm check       # run all checks
 The end-to-end tests drive a separate build of the real application with Playwright. They open and close windows on your desktop while they run, so leaving them to CI is fine:
 
 ```powershell
-pnpm e2e:build   # build the test version into its own target folder
+pnpm e2e:build   # build the test version and a stand-in for Claude Code
 pnpm e2e         # run the tests
 ```
 

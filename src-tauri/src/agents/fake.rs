@@ -6,7 +6,7 @@ use std::{
     sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
-        mpsc::{self, Receiver},
+        mpsc::{self, Receiver, Sender},
     },
     time::Duration,
 };
@@ -14,7 +14,7 @@ use std::{
 use super::{
     provider::{
         AgentEvent, Answer, Availability, Level, NotStarted, Provider, Reply, Request,
-        RunningAgent, Tool,
+        RunningAgent, Tool, Turn,
     },
     session::EventSink,
 };
@@ -50,6 +50,7 @@ impl Orders {
 /// What a script works with.
 pub struct Control {
     events: EventSink,
+    said: Receiver<String>,
     orders: Orders,
 }
 
@@ -58,12 +59,28 @@ impl Control {
         self.events.send(event);
     }
 
+    /// For a part of a real provider under test.
+    pub fn sink(&self) -> EventSink {
+        self.events.clone()
+    }
+
     pub fn started(&self) {
         self.send(AgentEvent::Started);
     }
 
     pub fn text(&self, text: &str) {
         self.send(AgentEvent::Text(text.to_owned()));
+    }
+
+    pub fn turn(&self, turn: Turn) {
+        self.send(AgentEvent::Turn(turn));
+    }
+
+    /// The user's next message.
+    pub fn heard(&self) -> String {
+        self.said
+            .recv_timeout(Duration::from_secs(60))
+            .expect("a message")
     }
 
     pub fn ended(&self, success: bool) {
@@ -137,11 +154,21 @@ impl Fake {
 
 struct Running {
     orders: Orders,
+    say: Sender<String>,
     stops: Arc<AtomicUsize>,
     kills: Arc<AtomicUsize>,
 }
 
 impl RunningAgent for Running {
+    fn say(&mut self, text: String) {
+        // The script may have ended.
+        self.say.send(text).ok();
+    }
+
+    fn gone(&mut self) -> bool {
+        false
+    }
+
     fn stop(&mut self) {
         self.stops.fetch_add(1, Ordering::SeqCst);
         self.orders.give(Told::Stop);
@@ -161,13 +188,16 @@ impl Provider for Fake {
     fn start(&self, _: &Request, events: EventSink) -> Result<Box<dyn RunningAgent>, NotStarted> {
         let script = self.script.clone().ok_or(NotStarted)?;
         let orders = Orders::default();
+        let (say, said) = mpsc::channel();
         let control = Control {
             events,
+            said,
             orders: orders.clone(),
         };
         std::thread::spawn(move || script(control));
         Ok(Box::new(Running {
             orders,
+            say,
             stops: self.stops.clone(),
             kills: self.kills.clone(),
         }))

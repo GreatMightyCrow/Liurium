@@ -14,6 +14,7 @@ use super::{
     CommandError, DataStatus, changes::Changes, closing::CloseQuestions, editor::Editor,
     notes::NoteIndex,
 };
+use crate::agents::Sessions;
 use crate::domain::{
     projects::{self, Project, ProjectCopy, ProjectError},
     settings::StartWith,
@@ -171,6 +172,8 @@ pub struct Workspace {
     changes: Changes,
     /// The question when the window closes with unsaved text (M3-016).
     close_questions: CloseQuestions,
+    /// Agents that Liurium itself started (M5-007).
+    sessions: Sessions,
 }
 
 impl Workspace {
@@ -196,11 +199,29 @@ impl Workspace {
             editor: Editor::default(),
             changes: Changes::default(),
             close_questions: CloseQuestions::default(),
+            sessions: Sessions::default(),
         }
     }
 
     pub fn close_questions(&self) -> &CloseQuestions {
         &self.close_questions
+    }
+
+    pub fn sessions(&self) -> &Sessions {
+        &self.sessions
+    }
+
+    /// Sessions work with the open project, so it stays open while one runs. The page
+    /// asks the user and stops them first. Asked while the project is locked: a session
+    /// looks again after it has taken its place, so one of the two always sees the other.
+    fn may_leave(&self, to: Option<&str>) -> Result<(), CommandError> {
+        let stays = |project: &str| to == Some(project);
+        let running = self.sessions.running();
+        if running.iter().all(|one| stays(&one.about().project)) {
+            Ok(())
+        } else {
+            Err(CommandError::SessionsRunning)
+        }
     }
 
     pub(super) fn changes(&self) -> &Changes {
@@ -293,6 +314,8 @@ impl Workspace {
     /// project is kept for the user's answer instead; the open project stays open.
     pub fn add(&self, folder: &Path) -> Result<AddOutcome, CommandError> {
         let app = self.app()?;
+        let mut guard = self.lock()?;
+        self.may_leave(None)?;
         // A new add replaces an unanswered question.
         *self.copy()? = None;
         let project = match projects::add(&app, folder) {
@@ -309,7 +332,7 @@ impl Workspace {
             Err(error) => return Err(error.into()),
         };
         let info = self.info(&app, &project);
-        *self.lock()? = Some(self.opened(project, info.clone()));
+        *guard = Some(self.opened(project, info.clone()));
         Ok(AddOutcome::Added { project: info })
     }
 
@@ -317,8 +340,9 @@ impl Workspace {
     /// project. The question is answered once, whatever the result.
     pub fn separate_copy(&self) -> Result<ProjectInfo, CommandError> {
         let app = self.app()?;
-        let copy = self.copy()?.take().ok_or(CommandError::NotFound)?;
         let mut guard = self.lock()?;
+        self.may_leave(None)?;
+        let copy = self.copy()?.take().ok_or(CommandError::NotFound)?;
         let project = projects::separate(&app, &copy)?;
         let info = self.info(&app, &project);
         *guard = Some(self.opened(project, info.clone()));
@@ -358,6 +382,7 @@ impl Workspace {
     pub fn open(&self, id: &str) -> Result<ProjectInfo, CommandError> {
         let app = self.app()?;
         let mut guard = self.lock()?;
+        self.may_leave(Some(id))?;
         let project = projects::open(&app, id)?;
         let info = self.info(&app, &project);
         *guard = Some(self.opened(project, info.clone()));
@@ -387,6 +412,9 @@ impl Workspace {
         let app = self.app()?;
         let mut guard = self.lock()?;
         let current = self.restored(&mut guard, &app)?;
+        if current.id() == Some(id) {
+            self.may_leave(None)?;
+        }
         projects::remove(&app, id)?;
         if current.id() == Some(id) {
             *current = Current::none();
@@ -401,6 +429,7 @@ impl Workspace {
     pub fn locate(&self, id: &str, folder: &Path) -> Result<ProjectInfo, CommandError> {
         let app = self.app()?;
         let mut guard = self.lock()?;
+        self.may_leave(None)?;
         let project = projects::locate(&app, id, folder)?;
         let info = self.info(&app, &project);
         *guard = Some(self.opened(project, info.clone()));
@@ -485,6 +514,8 @@ pub async fn add_project(
     window: WebviewWindow,
     workspace: State<'_, Workspace>,
 ) -> Result<Option<AddOutcome>, CommandError> {
+    // Before the dialog, not after the user has picked a folder.
+    workspace.may_leave(None)?;
     let Some(folder) = choose_folder(window).await? else {
         return Ok(None);
     };
@@ -549,6 +580,7 @@ pub async fn locate_project(
     workspace: State<'_, Workspace>,
 ) -> Result<Option<ProjectInfo>, CommandError> {
     checked(&id)?;
+    workspace.may_leave(None)?;
     let Some(folder) = choose_folder(window).await? else {
         return Ok(None);
     };

@@ -92,8 +92,8 @@ export function TaskThread({
       />
       {writing && thread?.column !== null && (
         <Composer
-          project={project}
-          task={task.id}
+          place={`${project}/${task.id}`}
+          label="Write in this thread"
           send={(text) => state.send(text, task.id)}
         />
       )}

@@ -19,6 +19,7 @@ import { Divider } from "../ui/Divider";
 import { IconButton } from "../ui/IconButton";
 import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
+import { useLeaveProject } from "./agents/leaveProject";
 import { commandErrorMessage } from "./commandErrorMessage";
 import { useColumn, useLayoutChoice } from "./layoutChoice";
 import { NotePane } from "./notes/NotePane";
@@ -197,6 +198,7 @@ function Content({
   closeTrash: () => void;
 }) {
   const [location, navigate] = useLocation();
+  const leave = useLeaveProject();
   const [listTab, setListTab] = useState<ListTab>("files");
   /** The tag the tree is filtered by (M3-007). */
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -357,10 +359,12 @@ function Content({
                   navigate(noteHref(path));
                 }}
                 onOpenProject={(id) => {
-                  openProject(id).then(
-                    () => {
-                      reload();
-                      navigate(NOTES);
+                  leave(() => openProject(id)).then(
+                    (opened) => {
+                      if (opened !== null) {
+                        reload();
+                        navigate(NOTES);
+                      }
                     },
                     () => {
                       // The Projects page says why it cannot open.

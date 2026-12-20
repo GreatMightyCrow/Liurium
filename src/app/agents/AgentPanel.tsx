@@ -1,11 +1,23 @@
 import { type ReactNode, useId } from "react";
-import type { MeetingAgent, TaskName, Thread } from "../../lib/ipc/commands";
+import type {
+  MeetingAgent,
+  SessionInfo,
+  TaskName,
+  Thread,
+} from "../../lib/ipc/commands";
 import { ago } from "../ago";
 import { AgentTile } from "./AgentTile";
+import { phaseNames } from "./sessionWords";
 import { taskState, toolNames } from "./words";
 import styles from "./AgentPanel.module.css";
 
 interface AgentPanelProps {
+  /** Started in Liurium; `null` until they were read. */
+  sessions: readonly SessionInfo[] | null;
+  sessionsFailed: boolean;
+  /** The session that is shown. */
+  openSession: number | null;
+  onOpenSession: (id: number) => void;
   /** `null` while the switch is off. */
   agents: readonly MeetingAgent[] | null;
   threads: readonly Thread[];
@@ -14,11 +26,55 @@ interface AgentPanelProps {
   onOpen: (task: TaskName) => void;
 }
 
-/** Beside the chat and every thread: who is here and doing what, and all threads. */
-export function AgentPanel({ agents, threads, open, onOpen }: AgentPanelProps) {
+/** Beside the chat, every thread and every session: the sessions, who is here and doing
+ *  what, and all threads. */
+export function AgentPanel({
+  sessions,
+  sessionsFailed,
+  openSession,
+  onOpenSession,
+  agents,
+  threads,
+  open,
+  onOpen,
+}: AgentPanelProps) {
   const now = new Date();
   return (
     <div className={styles.panel}>
+      <Section title="Sessions">
+        {sessionsFailed && (
+          <p role="alert" className={styles.hint}>
+            The sessions could not be loaded. Liurium tries again by itself.
+          </p>
+        )}
+        {sessions?.length === 0 && (
+          <p className={styles.hint}>
+            None yet. With New session, Claude Code looks into this project and
+            answers you here.
+          </p>
+        )}
+        {sessions !== null && sessions.length > 0 && (
+          <ul className={styles.threads}>
+            {sessions.map((session) => (
+              <li key={session.id}>
+                <button
+                  type="button"
+                  className={styles.thread}
+                  aria-current={session.id === openSession ? "true" : undefined}
+                  onClick={() => {
+                    onOpenSession(session.id);
+                  }}
+                >
+                  <bdi className={styles.threadTitle}>{session.title}</bdi>{" "}
+                  <span className={styles.state}>
+                    {phaseNames[session.phase]}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
       {agents !== null && (
         <Section title="Here now">
           {agents.length === 0 ? (

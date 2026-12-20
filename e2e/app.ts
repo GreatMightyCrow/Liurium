@@ -72,6 +72,8 @@ interface LaunchOptions {
   oneDrive?: string;
   /** No watcher, as on a drive without change reports (M3-008). */
   noWatch?: boolean;
+  /** The program "Choose program…" takes instead of showing the dialog (M5-007). */
+  agent?: string;
   /** A file that records opened addresses, so no browser starts (M3-012). */
   openedLinks?: string;
 }
@@ -109,6 +111,9 @@ async function start(
       ...(options.oneDrive === undefined
         ? {}
         : { LIURIUM_E2E_ONEDRIVE: options.oneDrive }),
+      ...(options.agent === undefined
+        ? {}
+        : { LIURIUM_E2E_AGENT: options.agent }),
       ...(options.noWatch === true ? { LIURIUM_E2E_NO_WATCH: "1" } : {}),
       ...(options.openedLinks === undefined
         ? {}

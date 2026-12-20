@@ -5,11 +5,11 @@ use std::{
 
 use super::{
     fake::{Control, Fake, change, read, request},
-    provider::{Answer, Availability, Level, NotBuilt, Provider, Reply, Tool},
+    provider::{AgentEvent, Answer, Availability, Level, Look, Outcome, Reply, Tool, Turn},
     session::{
-        ENDED_KEPT, End, Entry, Failure, MAX_ENTRIES, MAX_KEPT, MAX_QUESTIONS, MAX_SESSIONS,
-        MAX_TEXT, MAX_TOOL, NotOpen, OnlyDown, Patience, Phase, Refusal, Session, Sessions,
-        StartRefused, View,
+        ENDED_KEPT, End, Entry, Failure, MAX_ENTRIES, MAX_KEPT, MAX_MESSAGE, MAX_QUESTIONS,
+        MAX_SESSIONS, MAX_TEXT, MAX_TOOL, NotOpen, NotSaid, OnlyDown, Patience, Phase, Refusal,
+        Session, Sessions, StartRefused, View,
     },
 };
 
@@ -76,7 +76,6 @@ fn a_missing_prerequisite_is_named_and_nothing_starts() {
         Availability::TooOld,
         Availability::NotSignedIn,
         Availability::CheckFailed,
-        Availability::NotSupported,
     ] {
         let sessions = Sessions::default();
         let refused = sessions
@@ -85,7 +84,6 @@ fn a_missing_prerequisite_is_named_and_nothing_starts() {
         assert_eq!(refused, Some(StartRefused::Unavailable(missing)));
         assert!(sessions.all().is_empty());
     }
-    assert_eq!(NotBuilt.availability(), Availability::NotSupported);
 }
 
 #[test]
@@ -121,7 +119,7 @@ fn every_call_is_a_question_at_every_level_and_gets_the_users_answer() {
             assert_eq!(heard.recv_timeout(LONG), Ok(answer));
             let view = until_ended(&session);
             assert_eq!(
-                view.entries,
+                view.entries[1..],
                 [
                     Entry::Asked {
                         question,
@@ -188,7 +186,7 @@ fn unknown_tools_and_changes_at_read_only_are_refused_without_asking() {
 
     assert_eq!(heard.iter().collect::<Vec<_>>(), [Answer::No, Answer::No]);
     assert_eq!(
-        view.entries,
+        view.entries[1..],
         [
             Entry::Refused {
                 target: "Bash".to_owned(),
@@ -336,7 +334,8 @@ fn an_agent_without_a_sign_of_life_fails_and_what_it_said_does_not_count() {
     let view = until_ended(&session);
 
     assert_eq!(view.phase, Phase::Ended(End::Failed(Failure::NoStart)));
-    assert!(view.entries.is_empty());
+    // Only what the user wrote.
+    assert_eq!(view.entries.len(), 1);
     assert_eq!(fake.kills.load(Ordering::SeqCst), 1);
 }
 
@@ -404,8 +403,9 @@ fn a_flood_of_lines_keeps_the_newest_and_counts_the_rest() {
     let view = until_ended(&session);
 
     assert_eq!(view.entries.len(), MAX_ENTRIES);
-    assert_eq!(view.dropped, extra as u64);
-    assert_eq!(view.seen, (MAX_ENTRIES + extra) as u64);
+    // And the user's own message, which came first.
+    assert_eq!(view.dropped, extra as u64 + 1);
+    assert_eq!(view.seen, (MAX_ENTRIES + extra) as u64 + 1);
     assert_eq!(texts(&view)[0], extra.to_string());
     // Asking again gives only what is new.
     assert!(session.view(view.seen).entries.is_empty());
@@ -456,7 +456,7 @@ fn a_call_too_large_to_show_is_refused_and_one_at_the_limit_is_shown_whole() {
     assert_eq!(view.questions.len(), 1);
     assert_eq!(view.questions[0].tool, sized(MAX_TOOL));
     assert_eq!(
-        view.entries[0],
+        view.entries[1],
         Entry::Refused {
             target: String::new(),
             reason: Refusal::TooLarge
@@ -613,4 +613,93 @@ fn a_lost_reply_says_no_and_a_sent_one_speaks_once() {
     drop(Reply::new(move |answer| carry.send(answer).expect("sent")));
     Reply::new(move |answer| other.send(answer).expect("sent")).send(Answer::Yes);
     assert_eq!(heard.iter().collect::<Vec<_>>(), [Answer::No, Answer::Yes]);
+}
+
+#[test]
+fn the_user_writes_on_once_the_agent_has_answered() {
+    let session = run(Level::ReadOnly, |agent| {
+        agent.started();
+        agent.turn(Turn::Done);
+        let heard = agent.heard();
+        agent.text(&format!("heard {heard}"));
+        agent.turn(Turn::Limit);
+        agent.until_stopped();
+    });
+    until(&session, |view| view.phase == Phase::YourTurn);
+
+    session.say("go on").expect("said");
+    let view = until(&session, |view| {
+        view.phase == Phase::YourTurn && view.entries.len() == 4
+    });
+
+    let you = |text: &str| Entry::You {
+        text: text.to_owned(),
+    };
+    assert_eq!(
+        view.entries,
+        [
+            you("Say hello."),
+            you("go on"),
+            Entry::Text {
+                text: "heard go on".to_owned(),
+                cut: false
+            },
+            Entry::CutShort(Turn::Limit),
+        ]
+    );
+    session.stop();
+    assert_eq!(until_ended(&session).phase, Phase::Ended(End::Stopped));
+}
+
+#[test]
+fn a_message_is_taken_only_in_turn_and_only_within_its_size() {
+    let session = run(Level::ReadOnly, |agent| {
+        agent.started();
+        agent.heard();
+        agent.until_stopped();
+    });
+    until(&session, |view| view.phase == Phase::Running);
+    assert_eq!(session.say("too early"), Err(NotSaid::NotYourTurn));
+    assert_eq!(session.say(" \n"), Err(NotSaid::Message));
+    assert_eq!(
+        session.say(&"x".repeat(MAX_MESSAGE + 1)),
+        Err(NotSaid::Message)
+    );
+    session.stop();
+    until_ended(&session);
+    assert_eq!(session.say("too late"), Err(NotSaid::NotYourTurn));
+
+    for prompt in [String::new(), "x".repeat(MAX_MESSAGE + 1)] {
+        let mut asked = request(Level::ReadOnly);
+        asked.prompt = prompt;
+        assert_eq!(
+            Sessions::default().start(&Fake::idle(), &asked).err(),
+            Some(StartRefused::Message)
+        );
+    }
+}
+
+#[test]
+fn control_characters_of_a_terminal_do_not_reach_the_page() {
+    let session = run(Level::ReadOnly, |agent| {
+        agent.started();
+        agent.text("one\u{1b}[31mtwo\u{7}\r\n\tthree\u{9b}");
+        agent.send(AgentEvent::Looked {
+            look: Look::Read,
+            target: "a\u{1b}]0;x\u{7}.md".to_owned(),
+            outcome: Outcome::Refused,
+        });
+        agent.turn(Turn::Done);
+        agent.until_stopped();
+    });
+
+    let view = until(&session, |view| view.phase == Phase::YourTurn);
+
+    assert_eq!(texts(&view), ["one[31mtwo\n\tthree"]);
+    assert!(view.entries.contains(&Entry::Looked {
+        look: Look::Read,
+        target: "a]0;x.md".to_owned(),
+        outcome: Outcome::Refused,
+    }));
+    session.stop();
 }

@@ -45,6 +45,10 @@
     list-style: disc;
   }
 
+  .explained {
+    overflow-y: auto;
+  }
+
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 0 min(

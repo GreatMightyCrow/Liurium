@@ -4,4 +4,4 @@
  * Whether a provider's agent could start now, and if not, what is missing. Nothing
  * its program printed: that can hold account details (ADR-0024).
  */
-export type Availability = "ready" | "notInstalled" | "tooOld" | "notSignedIn" | "checkFailed" | "notSupported";
+export type Availability = "ready" | "notInstalled" | "tooOld" | "notSignedIn" | "checkFailed";

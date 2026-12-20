@@ -14,7 +14,7 @@ pub const DOOR_FILE: &str = "agent-door.json";
 
 /// New at every start. Both values are random, so another Windows user can neither find
 /// nor copy the pipe, and the key proves that the helper could read this file.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Door {
     pub pipe: String,
     pub key: String,

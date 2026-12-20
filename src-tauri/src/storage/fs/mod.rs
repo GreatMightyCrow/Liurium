@@ -5,6 +5,9 @@
 //! Known gap: a link swapped in between the check and the access by another local
 //! process. Closing it needs handle-based Windows calls (`unsafe` or a new crate).
 
+mod agent;
+#[cfg(test)]
+mod agent_tests;
 mod error;
 mod kept;
 #[cfg(test)]
@@ -31,6 +34,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub use agent::{
+    BLOCKED_ENDS, BLOCKED_NAMES, BLOCKED_STARTS, Blocked, Listed, Match, Matches, SearchLimits,
+};
 pub use error::FsError;
 pub use kept::{AGENT_DIR, KeptText};
 pub use organize::{TRASH_DIR, utc_stamp};
@@ -149,6 +155,12 @@ impl ProjectRoot {
             return Err(FsError::WrongKind);
         }
         Ok(Stamp::of(&metadata)?)
+    }
+
+    /// `NotFound` when there is neither a file nor a folder.
+    pub fn must_exist(&self, rel: &RelPath) -> Result<(), FsError> {
+        fs::metadata(self.resolve(rel)?)?;
+        Ok(())
     }
 
     /// Whether an existing file has the read-only attribute.

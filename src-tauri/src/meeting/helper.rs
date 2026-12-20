@@ -59,10 +59,26 @@ impl Drop for Wire {
     }
 }
 
+/// Where the running Liurium is.
+enum Place {
+    /// In the file it writes at every start, in this app data folder.
+    Written(Option<PathBuf>),
+    /// Told by the Liurium that started the agent itself (M5-007).
+    Told(Door),
+}
+
+/// What the helper says of itself and offers.
+#[derive(Clone, Copy)]
+pub struct Voice {
+    pub tools: fn() -> Vec<Value>,
+    pub instructions: &'static str,
+}
+
 /// The connection to the running Liurium, made when it is first needed and again after
 /// Liurium was restarted.
 pub struct Link {
-    app_dir: Option<PathBuf>,
+    place: Place,
+    voice: Voice,
     who: Mutex<Who>,
     wire: tokio::sync::Mutex<Option<Wire>>,
     last_id: AtomicU64,
@@ -70,8 +86,22 @@ pub struct Link {
 
 impl Link {
     pub fn new(app_dir: Option<PathBuf>, folder: PathBuf) -> Self {
+        let voice = Voice {
+            tools: tools::list,
+            instructions: tools::INSTRUCTIONS,
+        };
+        Self::at(Place::Written(app_dir), voice, folder)
+    }
+
+    /// For an agent that Liurium itself started.
+    pub fn told(door: Door, voice: Voice, folder: PathBuf) -> Self {
+        Self::at(Place::Told(door), voice, folder)
+    }
+
+    fn at(place: Place, voice: Voice, folder: PathBuf) -> Self {
         Self {
-            app_dir,
+            place,
+            voice,
             who: Mutex::new(Who {
                 folder,
                 ..Who::default()
@@ -90,11 +120,11 @@ impl Link {
 
     async fn connect(&self) -> Result<Wire, String> {
         let not_running = || NOT_RUNNING.to_owned();
-        let door = self
-            .app_dir
-            .as_deref()
-            .and_then(Door::read)
-            .ok_or_else(not_running)?;
+        let door = match &self.place {
+            Place::Written(app_dir) => app_dir.as_deref().and_then(Door::read),
+            Place::Told(door) => Some(door.clone()),
+        }
+        .ok_or_else(not_running)?;
         let pipe = loop {
             match ClientOptions::new().open(&door.pipe) {
                 Ok(pipe) => break pipe,
@@ -237,12 +267,12 @@ fn take(link: &Arc<Link>, line: &str, out: &mpsc::UnboundedSender<Value>) -> Opt
                         "title": "Liurium",
                         "version": env!("CARGO_PKG_VERSION"),
                     },
-                    "instructions": tools::INSTRUCTIONS,
+                    "instructions": link.voice.instructions,
                 }),
             )
         }
         "ping" => result(&id, json!({})),
-        "tools/list" => result(&id, json!({ "tools": tools::list() })),
+        "tools/list" => result(&id, json!({ "tools": (link.voice.tools)() })),
         "tools/call" => {
             let Some(tool) = params["name"].as_str().map(str::to_owned) else {
                 return Some(error(&id, -32602, "no tool named"));
@@ -303,9 +333,12 @@ fn read_lines(mut from: impl BufRead, lines: &mpsc::Sender<String>) {
 
 /// Runs the helper until the agent's program ends it.
 pub fn run(app_dir: Option<PathBuf>) {
-    let Ok(folder) = std::env::current_dir() else {
-        return;
-    };
+    if let Ok(folder) = std::env::current_dir() {
+        run_with(Link::new(app_dir, folder));
+    }
+}
+
+pub fn run_with(link: Link) {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -326,7 +359,7 @@ pub fn run(app_dir: Option<PathBuf>) {
             }
         }
     });
-    runtime.block_on(speak(Arc::new(Link::new(app_dir, folder)), lines, out));
+    runtime.block_on(speak(Arc::new(link), lines, out));
     // Ends the calls still waiting, and with them the last sender.
     drop(runtime);
     writer.join().ok();

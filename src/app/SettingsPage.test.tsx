@@ -126,7 +126,7 @@ test("the sections are listed and Appearance comes first", async () => {
     within(nav)
       .getAllByRole("button")
       .map((button) => button.textContent),
-  ).toEqual(["Appearance", "Startup", "Data", "About"]);
+  ).toEqual(["Appearance", "Startup", "Agents", "Data", "About"]);
   expect(
     within(nav)
       .getByRole("button", { name: "Appearance" })

@@ -45,6 +45,7 @@ import {
   tagChoices,
   type TaskFilter,
 } from "./tasks/filter";
+import { requestSession } from "./agents/sessionRequest";
 import { focusCard, TaskBoard } from "./tasks/TaskBoard";
 import { TaskFilterBar } from "./tasks/TaskFilterBar";
 import { type SaveTask, TaskPanel } from "./tasks/TaskPanel";
@@ -433,6 +434,10 @@ export function TasksPage() {
             onTrash={onTrash}
             onOpenNote={(path) => {
               navigate(noteHref(path));
+            }}
+            onStartAgent={(text) => {
+              requestSession(text);
+              navigate("/agents");
             }}
           />
         )}

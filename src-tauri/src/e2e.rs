@@ -12,6 +12,8 @@ const DATA_DIR: &str = "LIURIUM_E2E_DATA_DIR";
 const PICK: &str = "LIURIUM_E2E_PICK";
 /// File that the save dialog answers with, instead of showing itself (M4-009).
 const SAVE: &str = "LIURIUM_E2E_SAVE";
+/// File that choosing the agent's program uses instead of the dialog (M5-007).
+const AGENT: &str = "LIURIUM_E2E_AGENT";
 /// Folder treated as OneDrive's; the test build ignores the real sync folders.
 const ONEDRIVE: &str = "LIURIUM_E2E_ONEDRIVE";
 /// Leaves only the check at window focus, as on a drive without change reports.
@@ -38,6 +40,10 @@ pub fn picked_folder() -> Option<PathBuf> {
 
 pub fn picked_file() -> Option<PathBuf> {
     env::var_os(SAVE).map(PathBuf::from)
+}
+
+pub fn picked_agent() -> Option<PathBuf> {
+    env::var_os(AGENT).map(PathBuf::from)
 }
 
 pub fn sync_roots() -> Vec<SyncRoot> {

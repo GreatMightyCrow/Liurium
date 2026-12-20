@@ -2,12 +2,13 @@ import {
   HardDrive,
   Info,
   type LucideIcon,
+  MessagesSquare,
   Minus,
   Palette,
   Plus,
   Power,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   type AppDataInfo,
   type DataStatus,
@@ -30,7 +31,10 @@ import { IconButton } from "../ui/IconButton";
 import { PageHeader } from "../ui/PageHeader";
 import { RadioGroup } from "../ui/RadioGroup";
 import { ErrorState, LoadingState } from "../ui/StateView";
+import { AgentSettings } from "./AgentSettings";
+import { useLeaveProject } from "./agents/leaveProject";
 import { commandErrorMessage } from "./commandErrorMessage";
+import { Row, Section } from "./SettingsParts";
 import styles from "./SettingsPage.module.css";
 import { useSettings } from "./settingsState";
 import { themeOf } from "./theme";
@@ -38,12 +42,13 @@ import { useAppInfo } from "./useAppInfo";
 import { usePageMode, WindowPicture } from "./WindowPicture";
 import { NORMAL_ZOOM, nextZoom } from "./zoom";
 
-type SectionId = "appearance" | "startup" | "data" | "about";
+type SectionId = "appearance" | "startup" | "agents" | "data" | "about";
 
 const sections: readonly { id: SectionId; label: string; icon: LucideIcon }[] =
   [
     { id: "appearance", label: "Appearance", icon: Palette },
     { id: "startup", label: "Startup", icon: Power },
+    { id: "agents", label: "Agents", icon: MessagesSquare },
     { id: "data", label: "Data", icon: HardDrive },
     { id: "about", label: "About", icon: Info },
   ];
@@ -82,53 +87,12 @@ export function SettingsPage() {
         <div className={styles.pane}>
           {section === "appearance" && <Appearance />}
           {section === "startup" && <Startup />}
+          {section === "agents" && <AgentSettings />}
           {section === "data" && <Data />}
           {section === "about" && <About />}
         </div>
       </div>
     </>
-  );
-}
-
-function Section({
-  title,
-  intro,
-  children,
-}: {
-  title: string;
-  intro?: string;
-  children: ReactNode;
-}) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <h2 id={headingId} className={styles.sectionTitle}>
-        {title}
-      </h2>
-      {intro !== undefined && <p className={styles.intro}>{intro}</p>}
-      <div className={styles.rows}>{children}</div>
-    </section>
-  );
-}
-
-/** One setting: its name and a line about it, the control at the end. */
-function Row({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className={styles.row}>
-      <div className={styles.rowText}>
-        <span className={styles.rowLabel}>{label}</span>
-        {hint !== undefined && <span className={styles.rowHint}>{hint}</span>}
-      </div>
-      <div className={styles.rowControl}>{children}</div>
-    </div>
   );
 }
 
@@ -208,6 +172,7 @@ function Appearance() {
 function AppearanceRows() {
   const { loaded, shown, change } = useSettings();
   const pageMode = usePageMode();
+  const leave = useLeaveProject();
   const [restarting, setRestarting] = useState(false);
   const [restartProblem, setRestartProblem] = useState<string | null>(null);
   if (loaded.status !== "ready" || shown === null) {
@@ -250,12 +215,20 @@ function AppearanceRows() {
 
   const restart = () => {
     setRestarting(true);
-    restartApp().catch((reason: unknown) => {
-      setRestarting(false);
-      setRestartProblem(
-        `Liurium could not restart. ${commandErrorMessage(errorOf(reason))}`,
-      );
-    });
+    leave(restartApp).then(
+      (stays) => {
+        // Otherwise the app goes away by itself.
+        if (stays === null) {
+          setRestarting(false);
+        }
+      },
+      (reason: unknown) => {
+        setRestarting(false);
+        setRestartProblem(
+          `Liurium could not restart. ${commandErrorMessage(errorOf(reason))}`,
+        );
+      },
+    );
   };
 
   return (

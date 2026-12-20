@@ -2,9 +2,13 @@
 //! Independent of Tauri. Everything an agent sends is untrusted; what it may do is
 //! decided here and never by the agent's own program (ADR-0025).
 
+pub mod claude;
 #[cfg(test)]
-mod fake;
+pub mod fake;
 pub mod provider;
+pub mod reading;
+#[cfg(test)]
+mod reading_tests;
 pub mod session;
 #[cfg(test)]
 mod tests;

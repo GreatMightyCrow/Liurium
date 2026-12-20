@@ -15,13 +15,16 @@ import {
   chatRoom,
   type ChatRoom,
   chatWrite,
+  getCurrentProject,
   type MeetingAgent,
   type MeetingView,
   meetingView,
   type Post,
   restoreNote,
+  sessionList,
   type Thread,
   waitMeeting,
+  waitSessions,
 } from "../lib/ipc/commands";
 import { CommandFailure } from "../lib/ipc/errors";
 import { axeViolations } from "../test/axe";
@@ -33,9 +36,12 @@ vi.mock("../lib/ipc/commands", () => ({
   allowAgents: vi.fn(),
   chatRoom: vi.fn(),
   chatWrite: vi.fn(),
+  getCurrentProject: vi.fn(),
   meetingView: vi.fn(),
   restoreNote: vi.fn(),
+  sessionList: vi.fn(),
   waitMeeting: vi.fn(),
+  waitSessions: vi.fn(),
 }));
 
 type Ready = Extract<MeetingView, { state: "ready" }>;
@@ -126,6 +132,10 @@ let wake: (revision: number) => void = () => {};
 
 beforeEach(() => {
   vi.mocked(meetingView).mockResolvedValue(READY);
+  // Sessions have tests of their own (AgentsPage.sessions.test.tsx).
+  vi.mocked(getCurrentProject).mockResolvedValue({ state: "none" });
+  vi.mocked(sessionList).mockResolvedValue({ sessions: [], revision: 0 });
+  vi.mocked(waitSessions).mockReturnValue(new Promise(() => undefined));
   vi.mocked(waitMeeting).mockImplementation(
     () =>
       new Promise((resolve) => {

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
-use super::session::EventSink;
+use super::session::{EventSink, Failure};
 
 /// The agents Liurium knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -28,8 +28,6 @@ pub enum Availability {
     NotSignedIn,
     /// The check itself failed, so nothing is known.
     CheckFailed,
-    /// This build of Liurium cannot run it.
-    NotSupported,
 }
 
 /// What a session may do, from least to most (ADR-0025).
@@ -66,6 +64,24 @@ pub enum Tool {
     Unknown { name: String },
 }
 
+/// What a session looked at through one of Liurium's own tools (ADR-0027).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Read,
+    List,
+    Search,
+}
+
+/// How an answer ended. The agent waits for the user's next message then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    Done,
+    /// It took as many steps as one message may.
+    Limit,
+    /// The program reported an error and goes on.
+    Failed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     Yes,
@@ -99,6 +115,16 @@ impl Drop for Reply {
     }
 }
 
+/// How a look into the project ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Done,
+    /// Liurium keeps it from agents, or it is outside the project.
+    Refused,
+    /// Nothing is there, or it cannot be read as text.
+    Failed,
+}
+
 /// What a running agent reports, in order.
 pub enum AgentEvent {
     /// The program runs as asked for. Nothing before this counts.
@@ -108,6 +134,15 @@ pub enum AgentEvent {
         tool: Tool,
         reply: Reply,
     },
+    /// Liurium itself read something for the agent, or refused to.
+    Looked {
+        look: Look,
+        target: String,
+        outcome: Outcome,
+    },
+    Turn(Turn),
+    /// What the provider saw makes the session unsafe or useless.
+    Failed(Failure),
     /// The program came to its own end: `true` when it reported success.
     Ended {
         success: bool,
@@ -134,23 +169,17 @@ pub trait Provider: Send + Sync {
 /// A started program. The session calls `stop` at most once and `kill` always, also
 /// after the program ended by itself.
 pub trait RunningAgent: Send {
+    /// The user's next message, only after a `Turn`. Must not block.
+    fn say(&mut self, text: String);
+
+    /// Whether the program itself has ended. Something it started may still run and keep
+    /// its output open, so the end of the output alone does not tell.
+    fn gone(&mut self) -> bool;
+
     /// Asks the program to stop. Must not block.
     fn stop(&mut self);
 
     /// Ends the program and everything it started. When this returns, nothing of it
     /// runs any more.
     fn kill(&mut self);
-}
-
-/// Stands in for a provider this build cannot run yet.
-pub struct NotBuilt;
-
-impl Provider for NotBuilt {
-    fn availability(&self) -> Availability {
-        Availability::NotSupported
-    }
-
-    fn start(&self, _: &Request, _: EventSink) -> Result<Box<dyn RunningAgent>, NotStarted> {
-        Err(NotStarted)
-    }
 }

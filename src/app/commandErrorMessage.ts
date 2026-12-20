@@ -71,6 +71,18 @@ const messages: {
     "The text from before this change is no longer kept. The note was left as it is.",
   columnInUse: () =>
     "Move the tasks out of this column first. A board keeps at least one column.",
+  sessionsRunning: () =>
+    "An agent session is still open. Stop it on the Agents page first.",
+  tooManySessions: () =>
+    "Three agent sessions are open already. Stop one of them first.",
+  agentNotStarted: () =>
+    "Windows could not start the program. Check in Settings which one is chosen.",
+  notYourTurn: () =>
+    "The agent is still answering, or the session has ended. Your message was not sent.",
+  invalidMessage: () => "A message needs some text, at most 64 KB.",
+  unsuitableProgram: () =>
+    "Choose an .exe file on a drive of this computer, outside the open project.",
+  tooManyBlocked: () => "A project can have 200 blocked entries of its own.",
   internal: () =>
     "Something went wrong inside Liurium. Try again, and restart Liurium if it keeps happening.",
 };

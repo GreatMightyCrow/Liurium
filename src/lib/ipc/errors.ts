@@ -40,6 +40,13 @@ const kinds: Record<CommandError["kind"], true> = {
   keptGone: true,
   invalidPost: true,
   tooManyPosts: true,
+  sessionsRunning: true,
+  tooManySessions: true,
+  agentNotStarted: true,
+  notYourTurn: true,
+  invalidMessage: true,
+  unsuitableProgram: true,
+  tooManyBlocked: true,
   internal: true,
 };
 const knownKinds = new Set<string>(Object.keys(kinds));

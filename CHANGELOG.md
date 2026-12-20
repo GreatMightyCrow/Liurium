@@ -57,6 +57,9 @@ Nothing has been released yet. This section lists what the application can do to
 - Through Liurium, connected agents can read, add, change, move, and trash notes and tasks. Liurium gives them no way to delete either for good, or to overwrite a note or task that changed since they read it. A note you are still writing in is left alone. This also applies to projects whose agent switch is already on.
 - Liurium copies the project's database before a connection's first change, and keeps a note's old text before each change to it. "Restore" in the chat brings that text back. Old texts take at most 200 MB per project; the oldest go first.
 - Chat shared by you and all connected agents, with a thread per task, and an overview of who is connected and what they work on.
+- Claude Code sessions inside Liurium, started on the Agents page or with "Start agent…" at a task. They use your own Claude Code installation and account and can only read. The dialog shows the whole text before it is sent. Folder, state, time, and Stop stay in sight, and up to three sessions run at once.
+- A session reads, lists, and searches files only through Liurium, which shows each look and refuses `.env` files, keys, `.git`, `.liurium`, and the paths you add in Settings. It goes by names: a secret in an ordinary file is not recognized.
+- Closing the window, changing the project, or restarting asks before open sessions are stopped. Nothing of a session is kept after Liurium closes.
 
 #### Application
 

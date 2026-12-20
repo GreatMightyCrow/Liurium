@@ -32,6 +32,7 @@ import { PageHeader } from "../ui/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "../ui/StateView";
 import { TextField } from "../ui/TextField";
 import { ago } from "./ago";
+import { useLeaveProject } from "./agents/leaveProject";
 import { commandErrorMessage } from "./commandErrorMessage";
 import styles from "./ProjectsPage.module.css";
 
@@ -84,6 +85,8 @@ export function ProjectsPage() {
   const asked = useRef(0);
   const addRef = useRef<HTMLButtonElement>(null);
   const busy = working !== null;
+  // Asks first when agents' sessions are open; a "no" ends like a canceled dialog.
+  const leave = useLeaveProject();
 
   const ask = (question: Question) => {
     asked.current += 1;
@@ -140,7 +143,7 @@ export function ProjectsPage() {
     let copy: FoundCopy | null = null;
     run(
       async () => {
-        const outcome = await addProject();
+        const outcome = await leave(addProject);
         if (outcome?.state === "copy") {
           copy = outcome;
         }
@@ -158,16 +161,23 @@ export function ProjectsPage() {
   };
 
   const separate = () => {
-    run(separateProjectCopy, (reason) => {
-      setProblem(
-        failed(null, "The copy could not be made a separate project.", reason),
-      );
-    });
+    run(
+      () => leave(separateProjectCopy),
+      (reason) => {
+        setProblem(
+          failed(
+            null,
+            "The copy could not be made a separate project.",
+            reason,
+          ),
+        );
+      },
+    );
   };
 
   const open = (project: ProjectEntry) => {
     run(
-      () => openProject(project.id),
+      () => leave(() => openProject(project.id)),
       (reason) => {
         setProblem(
           failed(project.id, `“${project.name}” could not be opened.`, reason),
@@ -178,7 +188,7 @@ export function ProjectsPage() {
 
   const locate = (project: ProjectEntry) => {
     run(
-      () => locateProject(project.id),
+      () => leave(() => locateProject(project.id)),
       (reason) => {
         setProblem(
           failed(
@@ -193,7 +203,7 @@ export function ProjectsPage() {
 
   const remove = (project: ProjectEntry) => {
     run(
-      () => removeProject(project.id),
+      () => leave(() => removeProject(project.id)),
       (reason) => {
         setProblem(
           failed(

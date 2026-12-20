@@ -49,6 +49,9 @@ winreg = "0.56.0"
 tokio = { version = "1.54.0", default-features = false, features = ["io-util", "net", "rt", "sync", "time"] }
 getrandom = "0.4.3"
 dirs = "7.0.0"
+# Starts an agent's program inside a job object, so nothing of it outlives a stop, a crash,
+# or Liurium (M5-007, ADR-0024); Liurium's own code would need `unsafe` for that.
+process-wrap = { version = "=11.1.0", default-features = false, features = ["std", "job-object", "kill-on-drop", "creation-flags"] }
 
 [features]
 # Test switches for the end-to-end build only (ADR-0019, M2-005): own app data folder

@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Router, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import styles from "./App.module.css";
+import { StopSessions } from "./app/agents/StopSessions";
 import { AppRoutes } from "./app/AppRoutes";
 import { areas } from "./app/areas";
 import { CloseQuestionDialog } from "./app/CloseQuestionDialog";
@@ -73,7 +74,9 @@ function Shell({ frame, theme }: { frame: FrameStyle; theme: Theme }) {
       }
       statusBar={<span className={styles.release}>Pre-alpha</span>}
     >
-      <AppRoutes />
+      <StopSessions>
+        <AppRoutes />
+      </StopSessions>
       <CloseQuestionDialog />
     </AppShell>
   );

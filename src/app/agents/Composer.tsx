@@ -9,21 +9,29 @@ import styles from "./Conversation.module.css";
 const unsent = new Map<string, string>();
 
 interface ComposerProps {
-  project: string;
-  /** The task whose thread this writes in; `null` for the chat everyone reads. */
-  task: string | null;
+  /** Where this writes, so what was not sent is kept for each place. */
+  place: string;
+  label: string;
+  /** Said when the place is gone. */
+  gone?: string;
+  /** Nothing can be sent now; writing can go on. */
+  waiting?: boolean;
   send: (text: string) => Promise<CommandError | null>;
 }
 
 /** Writes to the agents. Enter sends, Shift + Enter starts a new line. */
-export function Composer({ project, task, send }: ComposerProps) {
-  const place = `${project}/${task ?? ""}`;
+export function Composer({
+  place,
+  label,
+  gone = "That task no longer exists.",
+  waiting = false,
+  send,
+}: ComposerProps) {
   const [text, setText] = useState(unsent.get(place) ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CommandError | null>(null);
   const errorId = useId();
   const empty = text.trim() === "";
-  const label = task === null ? "Write to everyone" : "Write in this thread";
 
   const type = (next: string) => {
     setText(next);
@@ -35,7 +43,7 @@ export function Composer({ project, task, send }: ComposerProps) {
   };
 
   const submit = () => {
-    if (empty || busy) {
+    if (empty || busy || waiting) {
       return;
     }
     setBusy(true);
@@ -59,9 +67,7 @@ export function Composer({ project, task, send }: ComposerProps) {
       {error !== null && (
         <p id={errorId} role="alert" className={styles.problem}>
           Not sent.{" "}
-          {error.kind === "notFound"
-            ? "That task no longer exists."
-            : commandErrorMessage(error)}
+          {error.kind === "notFound" ? gone : commandErrorMessage(error)}
         </p>
       )}
       <div className={styles.field}>
@@ -92,7 +98,7 @@ export function Composer({ project, task, send }: ComposerProps) {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={empty || busy}
+          disabled={empty || busy || waiting}
         >
           Send
         </Button>

@@ -1,4 +1,5 @@
-//! The question when the window closes and a note could not be saved (M3-016). The
+//! The questions when the window closes: a note could not be saved (M3-016), or agents'
+//! sessions still run (M5-007). The
 //! page shows it in Liurium's own dialog, so closing is a question and an answer: Rust
 //! stops the close, the page picks the question up through a waiting call, and only
 //! while a question waits can an answer close the window or drop text.
@@ -15,6 +16,8 @@ use super::{CommandError, Workspace, projects::blocking};
 
 /// A waiting page asks again after this long, so a reloaded page leaves nothing behind.
 const WAIT_AT_MOST: Duration = Duration::from_secs(30);
+/// A stopped agent is ended by force after five seconds.
+pub const SESSIONS_END_WITHIN: Duration = Duration::from_secs(10);
 
 /// Why the note could not be saved while closing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -27,12 +30,20 @@ pub enum CloseReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(
+    tag = "about",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export_to = "CloseQuestion.ts"))]
-pub struct CloseQuestion {
-    /// The note's file name.
-    pub name: String,
-    pub reason: CloseReason,
+pub enum CloseQuestion {
+    Note {
+        /// The note's file name.
+        name: String,
+        reason: CloseReason,
+    },
+    /// Agents' sessions that closing would stop.
+    Sessions { count: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -43,6 +54,7 @@ pub enum CloseChoice {
     Shown,
     KeepBoth,
     Discard,
+    StopSessions,
     Stay,
 }
 
@@ -54,6 +66,9 @@ pub enum CloseOutcome {
     Stays,
     /// The window closes.
     Closes,
+    /// The sessions are stopped; the window tries to close again, which may lead to the
+    /// question about a note.
+    AsksAgain,
     /// The copy could not be written; the window stays so nothing is lost.
     CopyFailed,
 }
@@ -139,10 +154,21 @@ impl Workspace {
             state.shown = state.question.is_some();
             return Ok(CloseOutcome::Stays);
         }
-        if questions.take()?.is_none() {
-            return Ok(CloseOutcome::Stays);
-        }
-        Ok(match choice {
+        let note = match questions.take()? {
+            None => return Ok(CloseOutcome::Stays),
+            Some(CloseQuestion::Sessions { .. }) => {
+                // An answer to the other question does nothing.
+                let stops = choice == CloseChoice::StopSessions
+                    && self.sessions().stop_all(SESSIONS_END_WITHIN);
+                return Ok(if stops {
+                    CloseOutcome::AsksAgain
+                } else {
+                    CloseOutcome::Stays
+                });
+            }
+            Some(CloseQuestion::Note { .. }) => choice,
+        };
+        Ok(match note {
             CloseChoice::KeepBoth if !self.editor().keep_both_before_close() => {
                 CloseOutcome::CopyFailed
             }
@@ -151,7 +177,9 @@ impl Workspace {
                 self.editor().discard();
                 CloseOutcome::Closes
             }
-            CloseChoice::Stay | CloseChoice::Shown => CloseOutcome::Stays,
+            CloseChoice::Stay | CloseChoice::Shown | CloseChoice::StopSessions => {
+                CloseOutcome::Stays
+            }
         })
     }
 }
@@ -173,10 +201,13 @@ pub async fn answer_close_question(
 ) -> Result<CloseOutcome, CommandError> {
     let workspace = workspace.inner().clone();
     let outcome = blocking(move || workspace.answer_close_question(choice)).await?;
-    if outcome == CloseOutcome::Closes {
+    match outcome {
         // Not `close`: that would ask again. The answer has been acted on.
-        window.destroy().map_err(|_| CommandError::Internal)?;
+        CloseOutcome::Closes => window.destroy(),
+        CloseOutcome::AsksAgain => window.close(),
+        CloseOutcome::Stays | CloseOutcome::CopyFailed => Ok(()),
     }
+    .map_err(|_| CommandError::Internal)?;
     Ok(outcome)
 }
 
@@ -185,7 +216,7 @@ mod tests {
     use super::*;
 
     fn question() -> CloseQuestion {
-        CloseQuestion {
+        CloseQuestion::Note {
             name: "Plan.md".to_owned(),
             reason: CloseReason::ChangedOutside,
         }

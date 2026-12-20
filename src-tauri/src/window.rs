@@ -1,7 +1,11 @@
 //! The main window, created from its entry in `tauri.conf.json` (`create: false`)
 //! with the stored frame style (ADR-0013), theme, and mode (ADR-0015, M2-007).
 
-use crate::commands::{Preferences, Workspace, editor::CloseCheck};
+use crate::commands::{
+    Preferences, Workspace,
+    closing::{CloseQuestion, SESSIONS_END_WITHIN},
+    editor::CloseCheck,
+};
 use crate::domain::settings::Settings;
 use crate::frame::FrameStyle;
 use crate::theme::Theme;
@@ -66,18 +70,58 @@ pub fn create_main_window(app: &AppHandle, settings: Settings) -> Result<(), Box
 /// How long the page has to show the question when the window closes.
 const PAGE_ANSWERS_WITHIN: Duration = Duration::from_secs(3);
 
-/// Saves the open note's draft before the window closes. If that fails, the window
-/// stays and the page asks the user (M3-016). A page that does not show the question
+/// Asks before agents' sessions are stopped (M5-007), then saves the open note's draft.
+/// If that fails, the window stays and the page asks the user (M3-016). A page that does not show the question
 /// must not keep the window open: the text is kept as a copy and the window closes
 /// (owner decision); if the copy fails too, it stays open so nothing is lost.
 fn may_close(window: &WebviewWindow) -> bool {
     let Some(workspace) = window.try_state::<Workspace>() else {
         return true;
     };
+    let sessions = workspace.sessions().clone();
+    let count = sessions.running().len();
+    if count > 0 {
+        // First: whoever lets them run on keeps the window, and needs no other answer.
+        let question = CloseQuestion::Sessions { count };
+        ask(window, &workspace, question, move |window| {
+            // A page that does not answer must not keep agents running behind it. If they
+            // do not end, the job objects end them with Liurium. So not `close`, which
+            // would ask about them again.
+            sessions.stop_all(SESSIONS_END_WITHIN);
+            if window
+                .try_state::<Workspace>()
+                .is_none_or(|workspace| draft_is_safe(window, &workspace))
+            {
+                let _ = window.destroy();
+            }
+        });
+        return false;
+    }
+    draft_is_safe(window, &workspace)
+}
+
+/// Whether the open note is saved; if not, the page asks.
+fn draft_is_safe(window: &WebviewWindow, workspace: &Workspace) -> bool {
     let editor = workspace.editor().clone();
     let CloseCheck::Unsaved(question) = editor.save_before_close() else {
         return true;
     };
+    ask(window, workspace, question, move |window| {
+        if editor.keep_both_before_close() {
+            let _ = window.destroy();
+        }
+    });
+    false
+}
+
+/// Puts the question to the page. `unanswered` runs when the page does not show it in
+/// time.
+fn ask(
+    window: &WebviewWindow,
+    workspace: &Workspace,
+    question: CloseQuestion,
+    unanswered: impl FnOnce(&WebviewWindow) + Send + 'static,
+) {
     let questions = workspace.close_questions().clone();
     let asked = questions.ask(question);
     // It may be minimized, closed from the taskbar. A failure leaves it where it is.
@@ -86,11 +130,10 @@ fn may_close(window: &WebviewWindow) -> bool {
     let window = window.clone();
     std::thread::spawn(move || {
         std::thread::sleep(PAGE_ANSWERS_WITHIN);
-        if questions.take_unshown(asked) && editor.keep_both_before_close() {
-            let _ = window.destroy();
+        if questions.take_unshown(asked) {
+            unanswered(&window);
         }
     });
-    false
 }
 
 /// Brings the main window to the front for a second start (M2-010). A window still

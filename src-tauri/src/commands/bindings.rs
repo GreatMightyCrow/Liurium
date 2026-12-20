@@ -10,7 +10,7 @@ use std::{
 
 use ts_rs::{Config, TS};
 
-use super::agents::AgentStatus;
+use super::agents::{AgentProgram, AgentStatus, BlockedPaths};
 use super::closing::{CloseChoice, CloseOutcome, CloseQuestion, CloseReason};
 use super::data::AppDataInfo;
 use super::editor::{
@@ -27,6 +27,10 @@ use super::notes::{NoteEntry, NotesView, SkippedNotes};
 use super::projects::{AddOutcome, CurrentProject, ProjectEntry, ProjectInfo, ProjectStatus};
 use super::properties::{NoteProperties, PropertyField, PropertyKindChoice};
 use super::search::{NoteHit, ProjectHit, SearchExcerpt, SearchResults};
+use super::sessions::{
+    SessionEntry, SessionInfo, SessionList, SessionLook, SessionOutcome, SessionPhase,
+    SessionStart, SessionView,
+};
 use super::settings::SettingsView;
 use super::task_export::TaskExport;
 use super::{AppInfo, CommandError, DataStatus};
@@ -135,6 +139,16 @@ fn typescript_bindings_match_the_rust_types() {
         output::<Thread>(&config),
         output::<Priority>(&config),
         output::<AgentStatus>(&config),
+        output::<AgentProgram>(&config),
+        output::<BlockedPaths>(&config),
+        output::<SessionStart>(&config),
+        output::<SessionPhase>(&config),
+        output::<SessionInfo>(&config),
+        output::<SessionList>(&config),
+        output::<SessionLook>(&config),
+        output::<SessionOutcome>(&config),
+        output::<SessionEntry>(&config),
+        output::<SessionView>(&config),
         output::<MeetingAgent>(&config),
         output::<MeetingView>(&config),
         output::<AgentProvider>(&config),

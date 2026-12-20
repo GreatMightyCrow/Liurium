@@ -104,8 +104,12 @@ pub fn update_settings(
 /// Lets Tauri close the app as usual, then starts the same exe with the same
 /// arguments, so a new frame style applies.
 #[tauri::command]
-pub fn restart_app(app: AppHandle) {
+pub fn restart_app(app: AppHandle, workspace: State<'_, Workspace>) -> Result<(), CommandError> {
+    if !workspace.sessions().running().is_empty() {
+        return Err(CommandError::SessionsRunning);
+    }
     app.request_restart();
+    Ok(())
 }
 
 /// The dashboard's arrangement (M4-007), read from `app.db` each time; a stored value
