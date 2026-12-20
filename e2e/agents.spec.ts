@@ -190,7 +190,10 @@ test("two agents hand a task and a review to each other while the user watches a
   await page.getByRole("button", { name: "Add project folder" }).click();
   await expect(page.getByText("Open now")).toBeVisible();
   await goTo(page, "Agents");
-  await page.getByRole("switch", { name: /^Agents may work with/ }).click();
+  const control = page.getByRole("switch", { name: /^Agents may work with/ });
+  await control.click();
+  // Until Rust has it, an agent is still told that it is switched off.
+  await expect(control).toBeChecked();
 
   const enter = async (title: string) => {
     const agent = app.agent(garden);

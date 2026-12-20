@@ -263,6 +263,8 @@ export interface Agent {
   tool: (name: string, args?: object) => Promise<string>;
   /** Closes the helper's input, as an agent's program does when it ends. */
   leave: () => Promise<void>;
+  /** Ends it at once, for a test that failed before `leave`. */
+  kill: () => void;
 }
 
 interface AgentAnswer {
@@ -326,6 +328,9 @@ function startAgent(dataDir: string, folder: string): Agent {
         throw new Error("the helper kept running after its input was closed");
       }
     },
+    kill: () => {
+      helper.kill();
+    },
   };
 }
 
@@ -367,6 +372,7 @@ export const test = base.extend<{ app: App }>({
   app: async ({ playwright }, use) => {
     const folders = [tempFolder("liurium-e2e-data-")];
     const dataDir = folders[0] ?? "";
+    const agents: Agent[] = [];
     let running: Running | undefined;
     try {
       await use({
@@ -378,7 +384,11 @@ export const test = base.extend<{ app: App }>({
           running = await start(playwright, dataDir, options);
           return running.page;
         },
-        agent: (folder) => startAgent(dataDir, folder),
+        agent: (folder) => {
+          const agent = startAgent(dataDir, folder);
+          agents.push(agent);
+          return agent;
+        },
         stop: async () => {
           if (running !== undefined) {
             await stop(running);
@@ -431,6 +441,10 @@ export const test = base.extend<{ app: App }>({
     } finally {
       if (running !== undefined) {
         await stop(running);
+      }
+      // One still running works in a project's folder, which then cannot be removed.
+      for (const agent of agents) {
+        agent.kill();
       }
       for (const folder of folders) {
         removeFolder(folder);
