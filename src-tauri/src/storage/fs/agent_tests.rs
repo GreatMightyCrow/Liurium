@@ -232,7 +232,11 @@ fn a_short_name_leads_to_the_same_refusal() {
         .output()
         .expect("dir");
     let listing = String::from_utf8_lossy(&listing.stdout).into_owned();
-    let Some(short) = listing.split_whitespace().find(|word| word.contains('~')) else {
+    // Not the line with the folder itself, whose path can hold short names too.
+    let Some(short) = listing
+        .split_whitespace()
+        .find(|word| word.contains('~') && !word.contains('\\'))
+    else {
         return;
     };
 
