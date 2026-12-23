@@ -36,7 +36,7 @@ fn doorway(dir: &TempDir) -> Doorway {
     let events = sink
         .recv_timeout(Duration::from_secs(20))
         .expect("the session's sink");
-    Doorway::open(reader, events).expect("pipe")
+    Doorway::open(reader, None, events).expect("pipe")
 }
 
 fn knock(pipe: &str) -> Option<File> {

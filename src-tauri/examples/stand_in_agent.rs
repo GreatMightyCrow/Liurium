@@ -17,6 +17,8 @@ const TOOLS: [&str; 3] = [
     "mcp__liurium__read_file",
     "mcp__liurium__search_text",
 ];
+/// Also given to a session that may change files (M5-019).
+const EDIT_TOOLS: [&str; 2] = ["mcp__liurium__write_file", "mcp__liurium__edit_file"];
 
 fn say(value: &Value) {
     let mut out = std::io::stdout().lock();
@@ -127,6 +129,11 @@ fn main() {
         arguments.get(at + 1).cloned()
     };
     assert_eq!(after("--tools").as_deref(), Some(""));
+    let edit = after("--allowedTools").is_some_and(|tools| tools.contains("write_file"));
+    let mut tools: Vec<&str> = TOOLS.to_vec();
+    if edit {
+        tools.extend(EDIT_TOOLS);
+    }
     let mut helper = Helper::start(&after("--mcp-config").expect("config"));
 
     let mut children = Vec::new();
@@ -144,7 +151,7 @@ fn main() {
             "type": "system",
             "subtype": "init",
             "cwd": env::current_dir().expect("folder"),
-            "tools": TOOLS,
+            "tools": tools,
             "mcp_servers": [{ "name": "liurium", "status": "connected" }],
             "permissionMode": "default",
         });
@@ -168,6 +175,20 @@ fn main() {
             "read" => text(&call(&mut helper, "read_file", json!({ "path": rest }))),
             "list" => text(&call(&mut helper, "list_folder", json!({ "path": rest }))),
             "search" => text(&call(&mut helper, "search_text", json!({ "text": rest }))),
+            // `write <path> <text>` and `edit <path>|<old>|<new>`.
+            "write" => {
+                let (path, new) = rest.split_once(' ').unwrap_or((rest, ""));
+                let arguments = json!({ "path": path, "text": new });
+                text(&call(&mut helper, "write_file", arguments));
+            }
+            "edit" => {
+                let parts: Vec<&str> = rest.splitn(3, '|').collect();
+                let [path, old, new] = parts[..] else {
+                    panic!("edit <path>|<old>|<new>");
+                };
+                let arguments = json!({ "path": path, "old": old, "new": new });
+                text(&call(&mut helper, "edit_file", arguments));
+            }
             "tools" => text(&helper.ask("tools/list", json!({})).to_string()),
             "environment" => text(&format!(
                 "{:?} {:?}",

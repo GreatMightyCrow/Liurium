@@ -12,6 +12,9 @@ mod reading_tests;
 pub mod session;
 #[cfg(test)]
 mod tests;
+pub mod writing;
+#[cfg(test)]
+mod writing_tests;
 
 pub use provider::{AgentProvider, Availability, Provider};
 pub use session::Sessions;

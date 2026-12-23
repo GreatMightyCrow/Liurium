@@ -41,7 +41,7 @@ fn words(events: Vec<AgentEvent>) -> Vec<String> {
 #[test]
 fn a_recorded_answer_is_read() {
     let room = temp_dir();
-    let mut watch = Watch::new(room.path().to_owned());
+    let mut watch = Watch::new(room.path().to_owned(), false);
     let mut line = |event: Value, asked| words(watch.line(&event.to_string(), asked));
 
     assert_eq!(line(init(room.path()), 0), ["started"]);
@@ -93,7 +93,7 @@ fn a_first_event_that_differs_is_noticed_also_later_on() {
         ("cwd", Value::Null),
     ];
     for (key, value) in changes {
-        let mut watch = Watch::new(room.path().to_owned());
+        let mut watch = Watch::new(room.path().to_owned(), false);
         watch.line(&init(room.path()).to_string(), 0);
         let mut event = init(room.path());
         event[key] = value;
@@ -108,7 +108,7 @@ fn a_first_event_that_differs_is_noticed_also_later_on() {
 #[test]
 fn errors_keep_their_reason_and_say_it_once() {
     let room = temp_dir();
-    let mut watch = Watch::new(room.path().to_owned());
+    let mut watch = Watch::new(room.path().to_owned(), false);
     let mut line = |event: Value| words(watch.line(&event.to_string(), 0));
     let failed = json!({ "type": "result", "subtype": "success", "is_error": true, "result": "Not signed in" });
 
@@ -123,7 +123,7 @@ fn errors_keep_their_reason_and_say_it_once() {
 #[test]
 fn anything_unknown_or_broken_is_ignored() {
     let room = temp_dir();
-    let mut watch = Watch::new(room.path().to_owned());
+    let mut watch = Watch::new(room.path().to_owned(), false);
     for line in [
         "",
         "Warning: something",

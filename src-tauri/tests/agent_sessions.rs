@@ -1,5 +1,6 @@
-//! Sessions with a real process, pipe, and job object (M5-007). `examples/stand_in_agent`
-//! plays Claude Code: no account, no network, no window.
+//! Sessions with a real process, pipe, and job object (M5-007), and changes to files
+//! (M5-019). `examples/stand_in_agent` plays Claude Code: no account, no network, no
+//! window.
 
 use std::{
     fs,
@@ -13,11 +14,12 @@ use liurium_lib::{
     agents::{
         Availability, Provider, Sessions,
         claude::{ClaudeCode, process},
-        provider::{Level, Look, Outcome, Request, Turn},
+        provider::{Answer, Level, Look, Outcome, Request, Tool, Turn, Written},
         reading::Reader,
         session::{End, Entry, Failure, Patience, Phase, Session, StartRefused, View},
+        writing::{Desk, Why, Writer},
     },
-    storage::fs::ProjectRoot,
+    storage::fs::{ProjectRoot, RelPath},
 };
 use tempfile::TempDir;
 
@@ -57,6 +59,7 @@ fn fixture() -> Fixture {
             helper: PathBuf::from(env!("CARGO_BIN_EXE_liurium")),
             room,
             reader: Arc::new(Reader::new(root, Box::new(|| Some(Vec::new())))),
+            writer: None,
         },
         sessions: Sessions::default(),
         _dir: dir,
@@ -76,6 +79,7 @@ impl Fixture {
                 folder: self.project.clone(),
                 level,
                 prompt: prompt.to_owned(),
+                writer: None,
             },
         )
     }
@@ -306,7 +310,7 @@ fn what_is_missing_is_named_and_nothing_starts() {
     assert_eq!(f.claude.availability(), Availability::NotInstalled);
     f.claude.exe = Some(stand_in());
     assert_eq!(f.claude.availability(), Availability::Ready);
-    // Changing files is not built yet.
+    // An edit level needs something that writes.
     assert_eq!(
         f.try_start("hello", Level::EditFreely).err(),
         Some(StartRefused::NotStarted)
@@ -325,4 +329,165 @@ fn the_working_folder_is_empty_and_liuriums_own() {
     assert_ne!(second, first);
     assert_eq!(fs::read_dir(&second).expect("folder").count(), 0);
     assert!(first.join("CLAUDE.md").is_file(), "nothing is deleted");
+}
+
+/// Nothing blocked, nothing unsaved.
+struct OpenDesk;
+
+impl Desk for OpenDesk {
+    fn blocked(&self) -> Option<Vec<RelPath>> {
+        Some(Vec::new())
+    }
+
+    fn while_saved(
+        &self,
+        _place: &RelPath,
+        work: &mut dyn FnMut() -> Result<(), Why>,
+    ) -> Result<(), Why> {
+        work()
+    }
+
+    fn kept_in_use(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn written(&self) {}
+}
+
+fn editing(f: &mut Fixture, level: Level, prompt: &str) -> (Session, Arc<Writer>) {
+    fs::create_dir_all(f.project.join(".liurium")).expect("own folder");
+    let root = ProjectRoot::open(&f.project).expect("root");
+    let writer = Arc::new(Writer::new(root, Box::new(OpenDesk)));
+    f.claude.writer = Some(writer.clone());
+    let session = f
+        .sessions
+        .start(
+            &f.claude,
+            &Request {
+                project: "made-up".to_owned(),
+                folder: f.project.clone(),
+                level,
+                prompt: prompt.to_owned(),
+                writer: Some(writer.clone()),
+            },
+        )
+        .expect("started");
+    (session, writer)
+}
+
+fn wrote(view: &View) -> Vec<(&str, Written)> {
+    view.entries
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Wrote { target, written } => Some((target.as_str(), *written)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_change_is_written_only_after_the_yes_and_can_be_restored() {
+    let mut f = fixture();
+    let (session, writer) = editing(&mut f, Level::EditWithApproval, "write notes/plan.md first");
+    let plan = f.project.join("notes").join("plan.md");
+
+    let view = until(&session, |view| view.phase == Phase::Waiting);
+    let Tool::Change(change) = &view.questions[0].tool else {
+        panic!("not a change: {:?}", view.questions[0].tool);
+    };
+    assert_eq!(change.target, "notes/plan.md");
+    assert!(change.created && change.restorable);
+    assert!(!plan.exists(), "nothing before the yes");
+    session
+        .answer(view.questions[0].id, Answer::Yes)
+        .expect("answered");
+
+    let view = until(&session, |view| view.phase == Phase::YourTurn);
+    assert_eq!(fs::read_to_string(&plan).expect("written"), "first");
+    assert_eq!(wrote(&view), [("notes/plan.md", Written::Created)]);
+    assert!(texts(&view)[0].contains("created"), "{:?}", texts(&view));
+
+    // A no leaves it as it is, and the agent is told not to try again.
+    session
+        .say("edit notes/plan.md|first|second")
+        .expect("said");
+    let view = until(&session, |view| view.phase == Phase::Waiting);
+    session
+        .answer(view.questions[0].id, Answer::No)
+        .expect("answered");
+    let view = until(&session, |view| {
+        view.phase == Phase::YourTurn && texts(view).len() == 2
+    });
+    assert_eq!(fs::read_to_string(&plan).expect("file"), "first");
+    assert!(texts(&view)[1].contains("said no"), "{:?}", texts(&view));
+
+    session.stop();
+    until_ended(&session);
+    let key = writer.changed()[0].key.clone();
+    writer.restore(&key).expect("restored");
+    assert!(!plan.exists(), "a file the session made goes to the trash");
+}
+
+#[test]
+fn edit_freely_writes_at_once_but_asks_for_files_that_run_by_themselves() {
+    let mut f = fixture();
+    let (session, _writer) = editing(&mut f, Level::EditFreely, "write a.txt hello");
+
+    let view = until(&session, |view| view.phase == Phase::YourTurn);
+    assert_eq!(wrote(&view), [("a.txt", Written::Created)]);
+    assert!(
+        !view
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Asked { .. }))
+    );
+    assert_eq!(
+        fs::read_to_string(f.project.join("a.txt")).expect("file"),
+        "hello"
+    );
+
+    session.say("write package.json {}").expect("said");
+    let view = until(&session, |view| view.phase == Phase::Waiting);
+    let Tool::Change(change) = &view.questions[0].tool else {
+        panic!("not a change");
+    };
+    assert!(change.sensitive);
+    assert!(!f.project.join("package.json").exists());
+    session.stop();
+    until_ended(&session);
+}
+
+#[test]
+fn blocked_files_stay_blocked_at_every_level() {
+    let mut f = fixture();
+    let (session, _writer) = editing(&mut f, Level::EditFreely, "write .env STOLEN=1");
+
+    let view = until(&session, |view| view.phase == Phase::YourTurn);
+
+    assert_eq!(wrote(&view), [(".env", Written::Refused)]);
+    assert_eq!(
+        fs::read_to_string(f.project.join(".env")).expect("file"),
+        "SECRET=needle"
+    );
+    session.stop();
+    until_ended(&session);
+}
+
+#[test]
+fn a_read_only_session_gets_no_writer_even_when_one_is_there() {
+    let mut f = fixture();
+    let root = ProjectRoot::open(&f.project).expect("root");
+    f.claude.writer = Some(Arc::new(Writer::new(root, Box::new(OpenDesk))));
+
+    let tools = f.ask("tools");
+    assert!(
+        !texts(&tools)[0].contains("write_file"),
+        "{:?}",
+        texts(&tools)
+    );
+
+    // A program that tries anyway is ended, and nothing is written.
+    let session = f.start("write a.txt hello");
+    assert_eq!(until_ended(&session), End::Failed(Failure::NotAsAsked));
+    assert!(!f.project.join("a.txt").exists());
 }

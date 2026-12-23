@@ -290,6 +290,15 @@ impl Guests {
         (own, all)
     }
 
+    /// The folders of kept texts of everybody here, in one project.
+    pub fn kept_folders(&self, project: &str) -> Vec<String> {
+        self.lock()
+            .seats
+            .iter()
+            .filter_map(|seat| seat.kept.get(project).cloned())
+            .collect()
+    }
+
     pub fn set_kept(&self, id: u64, project: &str, folder: &str) {
         if let Some(seat) = self.lock().seat(id) {
             seat.kept.insert(project.to_owned(), folder.to_owned());

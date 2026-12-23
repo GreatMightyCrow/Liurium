@@ -21,7 +21,7 @@ const ALLOWED_CSP_SOURCES: [&str; 7] = [
 ];
 
 /// Permissions with a row in the security model's permission table.
-const REVIEWED_PERMISSIONS: [&str; 87] = [
+const REVIEWED_PERMISSIONS: [&str; 90] = [
     // The window buttons of the custom frame styles (M1-009, ADR-0013).
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
@@ -131,7 +131,8 @@ const REVIEWED_PERMISSIONS: [&str; 87] = [
     "allow-block-path",
     "allow-unblock-path",
     // Agents' sessions (M5-007): a message as plain text, the number of a session, and a
-    // wait of at most 30 seconds. Rust decides the program, its arguments and the level.
+    // wait of at most 30 seconds. Rust decides the program and its arguments; the page
+    // names one of three levels (M5-019).
     "allow-start-session",
     "allow-session-list",
     "allow-wait-sessions",
@@ -139,6 +140,12 @@ const REVIEWED_PERMISSIONS: [&str; 87] = [
     "allow-say-to-session",
     "allow-stop-session",
     "allow-stop-sessions",
+    // Changes by sessions (M5-019): the user's answer to an open question of the open
+    // project's session, a lower level, and bringing back a file the session changed, by
+    // the key Rust gave it; Rust checks the place and the kept text.
+    "allow-answer-session",
+    "allow-lower-session",
+    "allow-restore-session-file",
     // Agents outside Liurium (M5-012): who is connected, a wait of at most 30 seconds,
     // and the switch of the open project, which has to be named.
     "allow-meeting-view",

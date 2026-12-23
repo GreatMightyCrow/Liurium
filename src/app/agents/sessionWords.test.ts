@@ -42,6 +42,7 @@ test("the running time counts whole minutes and stops at the end", () => {
     id: 1,
     title: "",
     phase: "running",
+    level: "readOnly",
     sinceMs,
     endedMs,
   });

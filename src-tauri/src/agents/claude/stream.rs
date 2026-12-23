@@ -16,6 +16,8 @@ use crate::storage::fs::same_path;
 pub struct Watch {
     /// The empty folder it was started in.
     room: PathBuf,
+    /// It was given the tools that change files (M5-019).
+    edit: bool,
     started: bool,
     /// Tool calls that came back with an answer.
     answered: usize,
@@ -24,9 +26,10 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn new(room: PathBuf) -> Self {
+    pub fn new(room: PathBuf, edit: bool) -> Self {
         Self {
             room,
+            edit,
             started: false,
             answered: 0,
             last: String::new(),
@@ -86,7 +89,7 @@ impl Watch {
     }
 
     fn assistant(&mut self, event: &Value) -> Vec<AgentEvent> {
-        let names = tool_names();
+        let names = tool_names(self.edit);
         let mut events = Vec::new();
         for block in blocks(event) {
             match block["type"].as_str() {
@@ -109,7 +112,7 @@ impl Watch {
     /// Exactly Liurium's tools and server, asking for everything, in the empty folder.
     fn as_asked(&self, event: &Value) -> bool {
         let mut tools: Vec<&str> = list(&event["tools"]).filter_map(Value::as_str).collect();
-        let mut wanted = tool_names();
+        let mut wanted = tool_names(self.edit);
         tools.sort_unstable();
         wanted.sort_unstable();
         let servers: Vec<&Value> = list(&event["mcp_servers"]).collect();

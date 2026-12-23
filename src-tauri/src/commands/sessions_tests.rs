@@ -4,6 +4,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
@@ -14,14 +15,16 @@ use super::{
     closing::{CloseChoice, CloseOutcome, CloseQuestion},
     projects::ProjectInfo,
     sessions::{
-        SessionEntry, SessionLook, SessionOutcome, SessionPhase, SessionStart, SessionView,
+        SessionAnswer, SessionEntry, SessionLevel, SessionLook, SessionOutcome, SessionPhase,
+        SessionStart, SessionView,
     },
     tests::{added, workspace},
 };
 use crate::agents::{
     Availability,
-    fake::{Control, Fake},
-    provider::{AgentEvent, Level, Look, Outcome, Request, Turn},
+    fake::{Control, Fake, change},
+    provider::{AgentEvent, Answer, Level, Look, Outcome, Request, Turn, Written},
+    writing::{EDIT, Writer},
 };
 use crate::test_support::temp_dir;
 
@@ -62,6 +65,7 @@ impl Fixture {
                 folder: PathBuf::from(&self.project.folder),
                 level: Level::ReadOnly,
                 prompt: prompt.to_owned(),
+                writer: None,
             },
         )
     }
@@ -71,6 +75,34 @@ impl Fixture {
             Ok(SessionStart::Started { id }) => id,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// A session that may edit, with the writer the door would use.
+    fn editing(
+        &self,
+        level: Level,
+        script: impl Fn(Control) + Send + Sync + 'static,
+    ) -> Result<(u64, Arc<Writer>), CommandError> {
+        let root = self.workspace.named_root(&self.project.id).expect("root");
+        let writer = self.workspace.session_writer(&self.project.id, &root);
+        let started = self.workspace.start_with(
+            &Fake::new(script),
+            &Request {
+                project: self.project.id.clone(),
+                folder: PathBuf::from(&self.project.folder),
+                level,
+                prompt: "Change the plan".to_owned(),
+                writer: Some(writer.clone()),
+            },
+        )?;
+        match started {
+            SessionStart::Started { id } => Ok((id, writer)),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn file(&self, rel: &str) -> PathBuf {
+        PathBuf::from(&self.project.folder).join(rel)
     }
 
     fn idle(&self) -> u64 {
@@ -258,7 +290,11 @@ fn another_project_neither_lists_nor_reaches_the_session() {
         Err(CommandError::NoProject)
     );
     assert_eq!(
-        workspace.start_session(&fixture.project.id, "hello".to_owned()),
+        workspace.start_session(
+            &fixture.project.id,
+            "hello".to_owned(),
+            SessionLevel::ReadOnly
+        ),
         Err(CommandError::NoProject)
     );
     workspace.stop_sessions().expect("the late one too");
@@ -372,7 +408,7 @@ fn a_program_inside_the_project_is_neither_taken_nor_started() {
     let tools = added(workspace, &fixture.parent.join("tools"));
     assert_eq!(workspace.startable_program().expect("none"), None);
     assert_eq!(
-        workspace.start_session(&tools.id, "hello".to_owned()),
+        workspace.start_session(&tools.id, "hello".to_owned(), SessionLevel::ReadOnly),
         Ok(SessionStart::Unavailable {
             availability: Availability::NotInstalled
         })
@@ -380,4 +416,135 @@ fn a_program_inside_the_project_is_neither_taken_nor_started() {
 
     workspace.forget_program().expect("forgotten");
     assert!(!workspace.agent_program().expect("usual").chosen);
+}
+
+#[test]
+fn the_page_answers_a_sessions_question_once_and_brings_back_what_it_changed() {
+    let fixture = fixture();
+    fs::write(fixture.file("Plan.md"), "Old plan\n").expect("note");
+    let (report, heard) = mpsc::channel();
+    let report = std::sync::Mutex::new(report);
+    let (id, writer) = fixture
+        .editing(Level::EditWithApproval, move |agent| {
+            agent.started();
+            let answer = agent.call(change("Plan.md")).recv();
+            report.lock().expect("report").send(answer).expect("sent");
+            agent.until_stopped();
+        })
+        .expect("started");
+
+    let view = fixture.until(id, SessionPhase::Waiting);
+    assert_eq!(view.info.level, SessionLevel::EditWithApproval);
+    assert_eq!(view.questions.len(), 1);
+    assert_eq!(view.questions[0].target, "Plan.md");
+    assert!(view.questions[0].restorable && !view.questions[0].sensitive);
+    let question = view.questions[0].id;
+    let workspace = &fixture.workspace;
+    assert_eq!(
+        workspace.answer_session(id, question, SessionAnswer::YesForFile),
+        Ok(())
+    );
+    assert_eq!(heard.recv_timeout(LONG), Ok(Ok(Answer::YesForFile)));
+    assert_eq!(
+        workspace.answer_session(id, question, SessionAnswer::No),
+        Err(CommandError::QuestionClosed)
+    );
+    assert_eq!(
+        workspace.answer_session(id + 100, question, SessionAnswer::Yes),
+        Err(CommandError::NotFound)
+    );
+
+    // What the door does once it is allowed.
+    let prepared = writer
+        .prepare(
+            EDIT,
+            json!({ "path": "Plan.md", "old": "Old", "new": "New" }),
+        )
+        .expect("a tool")
+        .expect("prepared");
+    assert_eq!(writer.apply(prepared).written, Some(Written::Changed));
+    // Its old text stays while it runs, whatever outside agents keep (D3).
+    let folder = writer.kept_folder().expect("kept");
+    assert!(workspace.kept_in_use(&fixture.project.id).contains(&folder));
+
+    let view = workspace.session_view(id, 0).expect("view");
+    assert_eq!(view.changed.len(), 1);
+    assert!(view.changed[0].restorable && !view.changed[0].created);
+    let key = view.changed[0].key.clone();
+    assert_eq!(
+        workspace.restore_session_file(id, &key),
+        Ok("Plan.md".to_owned())
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.file("Plan.md")).expect("file"),
+        "Old plan\n"
+    );
+    assert_eq!(
+        workspace.restore_session_file(id, &key),
+        Err(CommandError::NotFound)
+    );
+    workspace.stop_session(id).expect("stopped");
+    fixture.until(id, SessionPhase::Stopped);
+}
+
+#[test]
+fn a_session_never_writes_over_text_the_user_has_not_saved() {
+    let fixture = fixture();
+    fs::write(fixture.file("Plan.md"), "Old plan\n").expect("note");
+    let (id, writer) = fixture
+        .editing(Level::EditFreely, |agent| {
+            agent.started();
+            agent.until_stopped();
+        })
+        .expect("started");
+    let workspace = &fixture.workspace;
+    let open = workspace.open_note("Plan.md", false).expect("opened");
+    workspace
+        .update_note("Plan.md", "Mine", false, open.revision)
+        .expect("draft");
+
+    let done = writer
+        .prepare(
+            EDIT,
+            json!({ "path": "plan.md", "old": "Old", "new": "New" }),
+        )
+        .expect("a tool")
+        .err()
+        .expect("refused");
+
+    assert_eq!(done.written, Some(Written::Unsaved));
+    assert_eq!(
+        fs::read_to_string(fixture.file("Plan.md")).expect("file"),
+        "Old plan\n"
+    );
+    workspace.stop_session(id).expect("stopped");
+    fixture.until(id, SessionPhase::Stopped);
+}
+
+#[test]
+fn only_one_session_may_edit_and_a_level_only_goes_down() {
+    let fixture = fixture();
+    let idle = |agent: Control| {
+        agent.started();
+        agent.until_stopped();
+    };
+    let (id, _) = fixture.editing(Level::EditFreely, idle).expect("started");
+
+    assert_eq!(
+        fixture.editing(Level::EditWithApproval, idle).err(),
+        Some(CommandError::AlreadyEditing)
+    );
+    let workspace = &fixture.workspace;
+    assert_eq!(
+        workspace.lower_session(id, SessionLevel::EditWithApproval),
+        Ok(())
+    );
+    assert_eq!(
+        workspace.lower_session(id, SessionLevel::EditFreely),
+        Err(CommandError::OnlyDown)
+    );
+    let view = workspace.session_view(id, 0).expect("view");
+    assert_eq!(view.info.level, SessionLevel::EditWithApproval);
+    workspace.stop_session(id).expect("stopped");
+    fixture.until(id, SessionPhase::Stopped);
 }

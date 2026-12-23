@@ -17,15 +17,16 @@ use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, Kil
 use serde_json::json;
 
 use super::{
-    door::{ARGUMENT, Doorway, PIPE_VARIABLE, SERVER, tool_names},
+    door::{ARGUMENT, Doorway, EDIT_ARGUMENT, PIPE_VARIABLE, SERVER, tool_names},
     find,
     stream::Watch,
 };
 use crate::agents::{
     Availability, Provider,
-    provider::{AgentEvent, Level, NotStarted, Request, RunningAgent},
-    reading::{INSTRUCTIONS, Reader},
+    provider::{AgentEvent, NotStarted, Request, RunningAgent},
+    reading::{self, Reader},
     session::{EventSink, Failure},
+    writing::{self, Writer},
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -90,13 +91,25 @@ pub struct ClaudeCode {
     pub helper: PathBuf,
     pub room: PathBuf,
     pub reader: Arc<Reader>,
+    /// For a session that may change files (M5-019).
+    pub writer: Option<Arc<Writer>>,
 }
 
 impl ClaudeCode {
-    fn arguments(&self) -> Vec<String> {
+    fn arguments(&self, edit: bool) -> Vec<String> {
+        let helper = if edit {
+            vec![ARGUMENT, EDIT_ARGUMENT]
+        } else {
+            vec![ARGUMENT]
+        };
         let server = json!({
-            "mcpServers": { SERVER: { "command": self.helper, "args": [ARGUMENT] } }
+            "mcpServers": { SERVER: { "command": self.helper, "args": helper } }
         });
+        let instructions = if edit {
+            writing::INSTRUCTIONS
+        } else {
+            reading::INSTRUCTIONS
+        };
         // It has no tool that reads or writes files. Should a later version bring one,
         // it is refused here too.
         let rules = json!({
@@ -118,7 +131,7 @@ impl ClaudeCode {
             "--tools",
             "",
             "--allowedTools",
-            &tool_names().join(","),
+            &tool_names(edit).join(","),
             "--mcp-config",
             &server.to_string(),
             "--settings",
@@ -126,7 +139,7 @@ impl ClaudeCode {
             // Also told by the helper, but that does not reach the model while attachments
             // are switched off (seen in 2.1.352).
             "--append-system-prompt",
-            INSTRUCTIONS,
+            instructions,
         ]
         .map(str::to_owned)
         .to_vec()
@@ -144,15 +157,17 @@ impl Provider for ClaudeCode {
         events: EventSink,
     ) -> Result<Box<dyn RunningAgent>, NotStarted> {
         let exe = self.exe.as_deref().filter(|exe| find::startable(exe));
-        // Changing files comes with M5-019.
-        let (Some(exe), Level::ReadOnly) = (exe, request.level) else {
+        let edit = request.level.may_edit();
+        let writer = self.writer.clone().filter(|_| edit);
+        let (Some(exe), true) = (exe, writer.is_some() == edit) else {
             return Err(NotStarted);
         };
-        let doorway = Doorway::open(self.reader.clone(), events.clone()).map_err(|_| NotStarted)?;
+        let doorway =
+            Doorway::open(self.reader.clone(), writer, events.clone()).map_err(|_| NotStarted)?;
         let mut command = command(exe, &self.room);
         command
             .command_mut()
-            .args(self.arguments())
+            .args(self.arguments(edit))
             .env(PIPE_VARIABLE, &doorway.address)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
@@ -162,7 +177,7 @@ impl Provider for ClaudeCode {
         };
         let (say, said) = mpsc::channel();
         std::thread::spawn(move || write(input, &said));
-        let watch = Watch::new(self.room.clone());
+        let watch = Watch::new(self.room.clone(), edit);
         std::thread::spawn(move || listen(output, watch, &doorway, &events));
         let mut agent = Running { child, say };
         agent.say(request.prompt.clone());

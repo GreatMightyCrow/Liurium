@@ -83,6 +83,13 @@ const messages: {
   unsuitableProgram: () =>
     "Choose an .exe file on a drive of this computer, outside the open project.",
   tooManyBlocked: () => "A project can have 200 blocked entries of its own.",
+  alreadyEditing: () =>
+    "Another session can change files already. Start this one as Read only, or stop the other one first.",
+  questionClosed: () =>
+    "This question was answered already, or its session has ended.",
+  invalidAnswer: () => "This answer is not possible for this question.",
+  onlyDown: () =>
+    "A running session can only get fewer rights. Start a new session for more.",
   internal: () =>
     "Something went wrong inside Liurium. Try again, and restart Liurium if it keeps happening.",
 };

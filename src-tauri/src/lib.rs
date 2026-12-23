@@ -109,6 +109,9 @@ pub fn run() {
             commands::sessions::say_to_session,
             commands::sessions::stop_session,
             commands::sessions::stop_sessions,
+            commands::sessions::answer_session,
+            commands::sessions::lower_session,
+            commands::sessions::restore_session_file,
             commands::meeting::meeting_view,
             commands::meeting::wait_meeting,
             commands::meeting::allow_agents,
@@ -159,7 +162,8 @@ fn app_data_dir(app: &App) -> Option<PathBuf> {
 /// Lets agents' programs in (M5-012). The app also runs when this fails; the page then
 /// says that no agent can connect.
 fn open_meeting(app_dir: Option<PathBuf>, workspace: Workspace) -> Meeting {
-    let guests = meeting::Guests::default();
+    // The same room, so sessions keep their old texts apart from the guests' (M5-019).
+    let guests = workspace.guests().clone();
     let host = std::sync::Arc::new(Reception {
         workspace,
         guests: guests.clone(),

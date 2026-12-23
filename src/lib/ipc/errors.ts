@@ -47,6 +47,10 @@ const kinds: Record<CommandError["kind"], true> = {
   invalidMessage: true,
   unsuitableProgram: true,
   tooManyBlocked: true,
+  alreadyEditing: true,
+  questionClosed: true,
+  invalidAnswer: true,
+  onlyDown: true,
   internal: true,
 };
 const knownKinds = new Set<string>(Object.keys(kinds));

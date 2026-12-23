@@ -75,6 +75,7 @@ function session(id: number, more: Partial<SessionInfo> = {}) {
     id,
     title: `Session ${String(id)}`,
     phase: "yourTurn",
+    level: "readOnly",
     sinceMs: Date.now() - 6 * 60000,
     endedMs: null,
     ...more,
@@ -138,6 +139,8 @@ beforeEach(() => {
           info: one.info,
           entries: one.entries.slice(seen),
           seen: one.entries.length,
+          questions: [],
+          changed: [],
           dropped: 0,
         });
   });
@@ -204,7 +207,11 @@ test("the dialog says what counts before a start, and Start sends the text", asy
   fireEvent.click(button("Start session"));
 
   await screen.findByRole("log", { name: "Session" });
-  expect(startSession).toHaveBeenCalledWith("p1", "Why does it fail?");
+  expect(startSession).toHaveBeenCalledWith(
+    "p1",
+    "Why does it fail?",
+    "readOnly",
+  );
   expect(startSession).toHaveBeenCalledTimes(1);
   expect(
     screen.getByRole("heading", { name: "Why does it fail?" }),

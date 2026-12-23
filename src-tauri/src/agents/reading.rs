@@ -150,7 +150,7 @@ fn place(path: Option<&str>) -> Result<Option<RelPath>, FsError> {
 }
 
 /// No paths of this computer and no details.
-fn sentence(error: &FsError) -> String {
+pub(super) fn sentence(error: &FsError) -> String {
     match error {
         FsError::Protected => "Liurium keeps this from agents. Go on without it.",
         FsError::InvalidPath(_) | FsError::OutsideRoot => {

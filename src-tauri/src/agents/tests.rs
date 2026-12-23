@@ -4,11 +4,13 @@ use std::{
 };
 
 use super::{
-    fake::{Control, Fake, change, read, request},
-    provider::{AgentEvent, Answer, Availability, Level, Look, Outcome, Reply, Tool, Turn},
+    fake::{Control, Fake, change, file_change, read, request},
+    provider::{
+        AgentEvent, Answer, Availability, FileChange, Level, Look, Outcome, Reply, Tool, Turn,
+    },
     session::{
         ENDED_KEPT, End, Entry, Failure, MAX_ENTRIES, MAX_KEPT, MAX_MESSAGE, MAX_QUESTIONS,
-        MAX_SESSIONS, MAX_TEXT, MAX_TOOL, NotOpen, NotSaid, OnlyDown, Patience, Phase, Refusal,
+        MAX_SESSIONS, MAX_TEXT, MAX_TOOL, NotAnswered, NotSaid, OnlyDown, Patience, Phase, Refusal,
         Session, Sessions, StartRefused, View,
     },
 };
@@ -154,7 +156,10 @@ fn an_answer_counts_once_and_only_for_an_open_question_of_its_session() {
     let question = first.view(0).questions[0].id;
 
     assert_eq!(first.answer(question, Answer::Yes), Ok(()));
-    assert_eq!(first.answer(question, Answer::Yes), Err(NotOpen));
+    assert_eq!(
+        first.answer(question, Answer::Yes),
+        Err(NotAnswered::NotOpen)
+    );
 
     assert_eq!(first_answer.recv_timeout(LONG), Ok(Answer::Yes));
     assert!(second_answer.try_recv().is_err(), "the other one waits on");
@@ -162,9 +167,15 @@ fn an_answer_counts_once_and_only_for_an_open_question_of_its_session() {
 
     second.stop();
     assert_eq!(second_answer.recv_timeout(LONG), Ok(Answer::No));
-    assert_eq!(second.answer(question, Answer::Yes), Err(NotOpen));
+    assert_eq!(
+        second.answer(question, Answer::Yes),
+        Err(NotAnswered::NotOpen)
+    );
     until_ended(&second);
-    assert_eq!(second.answer(question, Answer::Yes), Err(NotOpen));
+    assert_eq!(
+        second.answer(question, Answer::Yes),
+        Err(NotAnswered::NotOpen)
+    );
 }
 
 #[test]
@@ -290,7 +301,10 @@ fn a_question_cannot_be_allowed_while_the_agent_is_still_stopping() {
 
     session.stop();
 
-    assert_eq!(session.answer(question, Answer::Yes), Err(NotOpen));
+    assert_eq!(
+        session.answer(question, Answer::Yes),
+        Err(NotAnswered::NotOpen)
+    );
     assert_eq!(answer.try_recv(), Ok(Answer::No));
     assert_eq!(session.view(0).phase, Phase::Stopping);
 }
@@ -298,6 +312,7 @@ fn a_question_cannot_be_allowed_while_the_agent_is_still_stopping() {
 const SHORT: Patience = Patience {
     start: Duration::from_millis(100),
     stop: Duration::from_millis(100),
+    answer: Duration::from_secs(60),
 };
 
 #[test]
@@ -358,7 +373,7 @@ fn a_crash_ends_the_session_and_refuses_what_is_open() {
         // Gone without a word.
     });
     let session = Sessions::default()
-        .start(&fake, &request(Level::EditFreely))
+        .start(&fake, &request(Level::EditWithApproval))
         .expect("started");
 
     let view = until_ended(&session);
@@ -440,10 +455,7 @@ fn large_texts_are_cut_between_characters_and_the_whole_stays_bounded() {
 
 #[test]
 fn a_call_too_large_to_show_is_refused_and_one_at_the_limit_is_shown_whole() {
-    let sized = |length: usize| Tool::Change {
-        target: String::new(),
-        change: "x".repeat(length),
-    };
+    let sized = |length: usize| Tool::Change(file_change("", &"x".repeat(length)));
     let session = run(Level::EditWithApproval, move |agent| {
         agent.started();
         assert_eq!(agent.call(sized(MAX_TOOL + 1)).recv(), Ok(Answer::No));
@@ -701,5 +713,169 @@ fn control_characters_of_a_terminal_do_not_reach_the_page() {
         target: "a]0;x.md".to_owned(),
         outcome: Outcome::Refused,
     }));
+    session.stop();
+}
+
+fn sensitive(target: &str) -> Tool {
+    Tool::Change(FileChange {
+        sensitive: true,
+        ..file_change(target, "x")
+    })
+}
+
+fn not_restorable(target: &str) -> Tool {
+    Tool::Change(FileChange {
+        restorable: false,
+        ..file_change(target, "x")
+    })
+}
+
+/// Calls each tool in turn and reports every answer.
+fn calling(level: Level, tools: Vec<Tool>) -> (Session, mpsc::Receiver<Answer>) {
+    let (report, heard) = mpsc::channel();
+    let tools = std::sync::Mutex::new(Some(tools));
+    let session = run(level, move |agent| {
+        agent.started();
+        let tools = tools.lock().expect("tools").take().unwrap_or_default();
+        for tool in tools {
+            let answer = agent.call(tool).recv().expect("answer");
+            report.send(answer).expect("sent");
+        }
+        agent.until_stopped();
+    });
+    (session, heard)
+}
+
+fn answer_open(session: &Session, answer: Answer) -> Result<(), NotAnswered> {
+    let view = until(session, |view| view.phase == Phase::Waiting);
+    session.answer(view.questions[0].id, answer)
+}
+
+#[test]
+fn edit_freely_changes_ordinary_files_without_asking() {
+    let (session, heard) = calling(Level::EditFreely, vec![change("src/a.rs")]);
+
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::Yes));
+    let view = session.view(0);
+    assert!(view.questions.is_empty());
+    assert!(
+        !view
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Asked { .. }))
+    );
+    session.stop();
+}
+
+#[test]
+fn files_that_run_by_themselves_and_changes_that_cannot_be_undone_are_always_asked() {
+    for level in [Level::EditWithApproval, Level::EditFreely] {
+        let (session, heard) = calling(
+            level,
+            vec![sensitive("package.json"), not_restorable("big.txt")],
+        );
+
+        assert_eq!(answer_open(&session, Answer::Yes), Ok(()));
+        assert_eq!(heard.recv_timeout(LONG), Ok(Answer::Yes));
+        assert_eq!(answer_open(&session, Answer::No), Ok(()));
+        assert_eq!(heard.recv_timeout(LONG), Ok(Answer::No));
+        session.stop();
+    }
+}
+
+#[test]
+fn allow_this_file_holds_for_that_file_alone_and_never_for_one_that_runs_by_itself() {
+    let tools = vec![
+        change("src/a.rs"),
+        Tool::Change(file_change("SRC/A.rs", "again")),
+        change("src/b.rs"),
+        sensitive(".github/ci.yml"),
+    ];
+    let (session, heard) = calling(Level::EditWithApproval, tools);
+
+    assert_eq!(answer_open(&session, Answer::YesForFile), Ok(()));
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::YesForFile));
+    // The same file under another case of its name: the key is the same.
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::Yes));
+    // Another file is asked.
+    let view = until(&session, |view| view.phase == Phase::Waiting);
+    assert_eq!(view.questions[0].tool, change("src/b.rs"));
+    assert_eq!(answer_open(&session, Answer::Yes), Ok(()));
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::Yes));
+    // A file that runs by itself never gets it, and the question stays open.
+    assert_eq!(
+        answer_open(&session, Answer::YesForFile),
+        Err(NotAnswered::NotForFile)
+    );
+    assert_eq!(session.view(0).questions.len(), 1);
+    assert_eq!(answer_open(&session, Answer::No), Ok(()));
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::No));
+    session.stop();
+}
+
+#[test]
+fn allow_this_file_is_only_for_changes() {
+    let (session, heard) = calling(Level::EditWithApproval, vec![read("a.md")]);
+
+    assert_eq!(
+        answer_open(&session, Answer::YesForFile),
+        Err(NotAnswered::NotForFile)
+    );
+    assert_eq!(answer_open(&session, Answer::Yes), Ok(()));
+    assert_eq!(heard.recv_timeout(LONG), Ok(Answer::Yes));
+    session.stop();
+}
+
+#[test]
+fn a_question_nobody_answers_counts_as_no_after_a_while() {
+    let patience = Patience {
+        answer: Duration::from_millis(300),
+        ..SHORT
+    };
+    let (report, heard) = mpsc::channel();
+    let fake = Fake::new(move |agent| {
+        agent.started();
+        report.send(agent.call(change("a.md"))).expect("sent");
+        agent.until_stopped();
+    });
+    let session = Sessions::with_patience(patience)
+        .start(&fake, &request(Level::EditWithApproval))
+        .expect("started");
+    let answer = heard.recv_timeout(LONG).expect("asked");
+    let question = until(&session, |view| view.phase == Phase::Waiting).questions[0].id;
+
+    assert_eq!(answer.recv_timeout(LONG), Ok(Answer::No));
+    let view = until(&session, |view| view.questions.is_empty());
+    assert!(view.entries.contains(&Entry::Unanswered { question }));
+    assert_eq!(
+        session.answer(question, Answer::Yes),
+        Err(NotAnswered::NotOpen)
+    );
+    session.stop();
+}
+
+#[test]
+fn going_down_from_edit_freely_asks_again() {
+    let (report, heard) = mpsc::channel();
+    let (go, going) = mpsc::channel::<()>();
+    let going = std::sync::Mutex::new(going);
+    let session = run(Level::EditFreely, move |agent| {
+        agent.started();
+        report
+            .send(agent.call(change("a.rs")).recv())
+            .expect("sent");
+        going.lock().expect("go").recv().expect("go on");
+        report
+            .send(agent.call(change("a.rs")).recv())
+            .expect("sent");
+        agent.until_stopped();
+    });
+    assert_eq!(heard.recv_timeout(LONG), Ok(Ok(Answer::Yes)));
+
+    assert_eq!(session.lower(Level::EditWithApproval), Ok(()));
+    go.send(()).expect("go");
+
+    assert_eq!(answer_open(&session, Answer::No), Ok(()));
+    assert_eq!(heard.recv_timeout(LONG), Ok(Ok(Answer::No)));
     session.stop();
 }

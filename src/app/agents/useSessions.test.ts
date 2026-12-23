@@ -25,6 +25,7 @@ const info: SessionInfo = {
   id: 1,
   title: "Why?",
   phase: "running",
+  level: "readOnly",
   sinceMs: 0,
   endedMs: null,
 };
@@ -37,7 +38,14 @@ const view = (
   seen: number,
   entries: SessionEntry[],
   dropped = 0,
-): SessionView => ({ info, entries, seen, dropped });
+): SessionView => ({
+  info,
+  entries,
+  seen,
+  dropped,
+  questions: [],
+  changed: [],
+});
 
 beforeEach(() => {
   vi.resetAllMocks();

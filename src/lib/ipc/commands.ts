@@ -25,6 +25,8 @@ import type { TagNotes } from "./bindings/TagNotes";
 import type { ChatRoom } from "./bindings/ChatRoom";
 import type { BlockedPaths } from "./bindings/BlockedPaths";
 import type { MeetingView } from "./bindings/MeetingView";
+import type { SessionAnswer } from "./bindings/SessionAnswer";
+import type { SessionLevel } from "./bindings/SessionLevel";
 import type { SessionList } from "./bindings/SessionList";
 import type { SessionStart } from "./bindings/SessionStart";
 import type { SessionView } from "./bindings/SessionView";
@@ -93,7 +95,15 @@ export type { MeetingAgent } from "./bindings/MeetingAgent";
 export type { MeetingView } from "./bindings/MeetingView";
 export type { Post } from "./bindings/Post";
 export type { PostKind } from "./bindings/PostKind";
+export type { SessionAnswer } from "./bindings/SessionAnswer";
+export type { SessionChangedFile } from "./bindings/SessionChangedFile";
 export type { SessionEntry } from "./bindings/SessionEntry";
+export type { SessionHunk } from "./bindings/SessionHunk";
+export type { SessionLevel } from "./bindings/SessionLevel";
+export type { SessionLine } from "./bindings/SessionLine";
+export type { SessionQuestion } from "./bindings/SessionQuestion";
+export type { SessionRefusal } from "./bindings/SessionRefusal";
+export type { SessionWritten } from "./bindings/SessionWritten";
 export type { SessionInfo } from "./bindings/SessionInfo";
 export type { SessionList } from "./bindings/SessionList";
 export type { SessionLook } from "./bindings/SessionLook";
@@ -524,13 +534,14 @@ export function unblockPath(
   return call("unblock_path", { project, path });
 }
 
-/** Starts an agent's session with `prompt` as its first message (M5-007). Only on the
- *  user's click: the text goes to the agent's provider. */
+/** Starts an agent's session with `prompt` as its first message (M5-007), at a level
+ *  (M5-019). Only on the user's click: the text goes to the agent's provider. */
 export function startSession(
   project: string,
   prompt: string,
+  level: SessionLevel,
 ): Promise<SessionStart> {
-  return call("start_session", { project, prompt });
+  return call("start_session", { project, prompt, level });
 }
 
 /** The sessions of the open project since Liurium started. */
@@ -551,6 +562,27 @@ export function sessionView(id: number, seen: number): Promise<SessionView> {
 /** The user's next message; refused while the agent still answers. */
 export function sayToSession(id: number, text: string): Promise<void> {
   return call("say_to_session", { id, text });
+}
+
+/** The user's answer to an open question of a session (M5-019). Only on the user's own
+ *  click or key, never from text an agent wrote. */
+export function answerSession(
+  id: number,
+  question: number,
+  answer: SessionAnswer,
+): Promise<void> {
+  return call("answer_session", { id, question, answer });
+}
+
+/** Takes rights away from a running session; it never gets more. */
+export function lowerSession(id: number, level: SessionLevel): Promise<void> {
+  return call("lower_session", { id, level });
+}
+
+/** Brings back what a file said before the session first changed it; what it says now
+ *  goes to the project's trash. Answers with the file's path. */
+export function restoreSessionFile(id: number, key: string): Promise<string> {
+  return call("restore_session_file", { id, key });
 }
 
 /** Ends a session at once, with everything it started. */

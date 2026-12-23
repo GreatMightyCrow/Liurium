@@ -1,6 +1,6 @@
-//! What an agent's session may read, list, and search (M5-007, ADR-0027). The check and
-//! the reading are one act here, and a blocked item is left out of lists and searches,
-//! so neither rests on the agent's program. Goes by names and real paths: a secret in an
+//! What an agent's session may read, list, search (M5-007, ADR-0027), and change
+//! (M5-019). The check and the reading are one act here, and a blocked item is left out
+//! of lists and searches, so neither rests on the agent's program. Goes by names and real paths: a secret in an
 //! ordinary file, or a hard link with another name, gets past it (Agent Threat Model).
 
 use std::{
@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{FsError, ProjectRoot, RelPath, SKIPPED_FOLDERS, Stamp, read_whole};
+use super::{FsError, PathRule, ProjectRoot, RelPath, SKIPPED_FOLDERS, Stamp, read_whole};
 
 /// Blocked as a file or folder of exactly this name, compared without case.
 pub const BLOCKED_NAMES: [&str; 9] = [
@@ -132,6 +132,33 @@ impl ProjectRoot {
             Some(names) if !blocked.blocks(&names) => Ok(real),
             _ => Err(FsError::Protected),
         }
+    }
+
+    /// Where an agent may write `rel` (M5-019): checked as reading is, and never in
+    /// `.liurium` or `.git`. Returns the real path below the root, so a file has one
+    /// name, whichever link the agent went through. Parts that do not exist yet are kept
+    /// as given.
+    pub fn place_for_agent(&self, rel: &RelPath, blocked: &Blocked) -> Result<RelPath, FsError> {
+        self.open_to_agents(rel, blocked)?;
+        let real = self.writable(rel)?;
+        let below = real
+            .strip_prefix(&self.path)
+            .map_err(|_| FsError::OutsideRoot)?;
+        let mut place: Option<RelPath> = None;
+        for part in below.components() {
+            let Component::Normal(name) = part else {
+                return Err(FsError::OutsideRoot);
+            };
+            let name = name
+                .to_str()
+                .ok_or(FsError::InvalidPath(PathRule::Character))?;
+            place = Some(match place {
+                Some(parent) => parent.child(name)?,
+                None => RelPath::name(name)?,
+            });
+        }
+        // The project itself is no file.
+        place.ok_or(FsError::WrongKind)
     }
 
     pub fn read_for_agent(

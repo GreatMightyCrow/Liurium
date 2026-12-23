@@ -83,7 +83,7 @@ export function StartSession({
   const start = () => {
     setBusy(true);
     setProblem(null);
-    startSession(project, text)
+    startSession(project, text, "readOnly")
       .then(
         (started) => {
           if (started.state === "unavailable") {

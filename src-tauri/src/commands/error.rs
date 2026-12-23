@@ -102,6 +102,14 @@ pub enum CommandError {
     UnsuitableProgram,
     /// The list of files kept from agents is full (M5-007).
     TooManyBlocked,
+    /// Another session may already change files (M5-019).
+    AlreadyEditing,
+    /// The question was answered, or is gone (M5-019).
+    QuestionClosed,
+    /// "Allow this file" for a question that does not allow it (M5-019).
+    InvalidAnswer,
+    /// A running session can only go down a level (M5-019).
+    OnlyDown,
     /// Nothing the user can act on.
     Internal,
 }

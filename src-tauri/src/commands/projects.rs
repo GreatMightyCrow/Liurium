@@ -20,6 +20,7 @@ use crate::domain::{
     settings::StartWith,
     sync::{self, SyncRoot, SyncTool},
 };
+use crate::meeting::Guests;
 use crate::storage::{
     db::{self, APP_DB, Kind, OpenMode},
     fs::ProjectRoot,
@@ -174,6 +175,8 @@ pub struct Workspace {
     close_questions: CloseQuestions,
     /// Agents that Liurium itself started (M5-007).
     sessions: Sessions,
+    /// Agents outside Liurium (M5-012); the same as the pipe's server has.
+    guests: Guests,
 }
 
 impl Workspace {
@@ -200,6 +203,7 @@ impl Workspace {
             changes: Changes::default(),
             close_questions: CloseQuestions::default(),
             sessions: Sessions::default(),
+            guests: Guests::default(),
         }
     }
 
@@ -209,6 +213,24 @@ impl Workspace {
 
     pub fn sessions(&self) -> &Sessions {
         &self.sessions
+    }
+
+    pub fn guests(&self) -> &Guests {
+        &self.guests
+    }
+
+    /// Folders of kept texts in a project that must stay: those of the agents connected
+    /// now and of the sessions that run (M5-015, M5-019 D3).
+    pub(super) fn kept_in_use(&self, project: &str) -> Vec<String> {
+        let mut here = self.guests.kept_folders(project);
+        here.extend(
+            self.sessions
+                .running()
+                .iter()
+                .filter(|session| session.about().project == project)
+                .filter_map(|session| session.writer()?.kept_folder()),
+        );
+        here
     }
 
     /// Sessions work with the open project, so it stays open while one runs. The page

@@ -28,8 +28,9 @@ use super::projects::{AddOutcome, CurrentProject, ProjectEntry, ProjectInfo, Pro
 use super::properties::{NoteProperties, PropertyField, PropertyKindChoice};
 use super::search::{NoteHit, ProjectHit, SearchExcerpt, SearchResults};
 use super::sessions::{
-    SessionEntry, SessionInfo, SessionList, SessionLook, SessionOutcome, SessionPhase,
-    SessionStart, SessionView,
+    SessionAnswer, SessionChangedFile, SessionEntry, SessionHunk, SessionInfo, SessionLevel,
+    SessionLine, SessionLineKind, SessionList, SessionLook, SessionOutcome, SessionPhase,
+    SessionQuestion, SessionRefusal, SessionStart, SessionView, SessionWritten,
 };
 use super::settings::SettingsView;
 use super::task_export::TaskExport;
@@ -148,6 +149,15 @@ fn typescript_bindings_match_the_rust_types() {
         output::<SessionLook>(&config),
         output::<SessionOutcome>(&config),
         output::<SessionEntry>(&config),
+        output::<SessionLevel>(&config),
+        output::<SessionAnswer>(&config),
+        output::<SessionRefusal>(&config),
+        output::<SessionWritten>(&config),
+        output::<SessionLineKind>(&config),
+        output::<SessionLine>(&config),
+        output::<SessionHunk>(&config),
+        output::<SessionQuestion>(&config),
+        output::<SessionChangedFile>(&config),
         output::<SessionView>(&config),
         output::<MeetingAgent>(&config),
         output::<MeetingView>(&config),

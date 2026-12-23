@@ -197,7 +197,9 @@ impl Reception {
         (what, path, old): (ChangeKind, &RelPath, &[u8]),
         act: impl FnOnce() -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
-        let (own, here) = self.guests.kept(me.id, &open.id);
+        let (own, mut here) = self.guests.kept(me.id, &open.id);
+        // Sessions' old texts stay too (M5-019).
+        here.extend(self.workspace.kept_in_use(&open.id));
         let kept = open
             .root
             .keep_text(own.as_deref(), &here, old)

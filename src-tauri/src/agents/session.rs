@@ -2,19 +2,21 @@
 //! agent, from the start until nothing of it runs any more.
 //!
 //! Nothing is allowed without the user here: every tool call becomes a question or is
-//! refused. Reading goes through Liurium's own tools, which check the path themselves
-//! (`reading`), and only shows up here.
+//! refused, unless the user chose a level or a file for which it is not asked (Agent
+//! Threat Model). Reading goes through Liurium's own tools, which check the path
+//! themselves (`reading`), and only shows up here; so does writing (`writing`).
 
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
 use super::provider::{
     AgentEvent, Answer, Availability, Level, Look, Outcome, Provider, Reply, Request, RunningAgent,
-    Tool, Turn,
+    Tool, Turn, Written,
 };
+use super::writing::Writer;
 
 /// Sessions at once in the whole app, and how many of them may change files (ADR-0025).
 pub const MAX_SESSIONS: usize = 3;
@@ -33,11 +35,13 @@ pub const MAX_MESSAGE: usize = 64 * 1024;
 /// In characters.
 const MAX_TITLE: usize = 120;
 
-/// How long an agent may take for its first event, and to end once asked to stop.
+/// How long an agent may take for its first event, and to end once asked to stop, and
+/// how long a question waits for the user before it counts as no (M5-019, D2).
 #[derive(Debug, Clone, Copy)]
 pub struct Patience {
     pub start: Duration,
     pub stop: Duration,
+    pub answer: Duration,
 }
 
 impl Default for Patience {
@@ -45,6 +49,7 @@ impl Default for Patience {
         Self {
             start: Duration::from_secs(30),
             stop: Duration::from_secs(5),
+            answer: Duration::from_secs(15 * 60),
         }
     }
 }
@@ -58,7 +63,7 @@ pub struct SessionId(pub u64);
 
 /// Counts within one session; a question of another session has another session's id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct QuestionId(u64);
+pub struct QuestionId(pub u64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -111,6 +116,8 @@ pub enum Entry {
         question: QuestionId,
         answer: Answer,
     },
+    /// Nobody answered in time, so it counts as no.
+    Unanswered { question: QuestionId },
     /// Refused without asking.
     Refused { target: String, reason: Refusal },
     Looked {
@@ -118,6 +125,8 @@ pub enum Entry {
         target: String,
         outcome: Outcome,
     },
+    /// Liurium changed a file for the agent, or did not.
+    Wrote { target: String, written: Written },
     /// An answer that ended otherwise than `Turn::Done`.
     CutShort(Turn),
 }
@@ -169,7 +178,13 @@ pub enum NotSaid {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotOpen;
+pub enum NotAnswered {
+    /// Answered, gone, or never asked in this session.
+    NotOpen,
+    /// "Allow this file" for a question that is not a change, or for a file that runs or
+    /// configures by itself.
+    NotForFile,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OnlyDown;
@@ -189,14 +204,26 @@ struct State {
     entries: VecDeque<Entry>,
     kept: usize,
     added: u64,
-    questions: BTreeMap<QuestionId, (Tool, Reply)>,
+    questions: BTreeMap<QuestionId, Open>,
     asked: u64,
+    /// Files the user allowed for this session, by their key. In memory only.
+    allowed: BTreeSet<String>,
     revision: u64,
 }
 
-/// Replies taken out under the lock. They say no when dropped, which must happen after
-/// the lock is released: carrying an answer is the provider's code.
-type Refused = Vec<Reply>;
+struct Open {
+    tool: Tool,
+    reply: Reply,
+    since: Instant,
+}
+
+/// Replies taken out under the lock, with their answers. They are sent once the lock is
+/// released: carrying an answer is the provider's code.
+type Refused = Vec<(Reply, Answer)>;
+
+fn no(reply: Reply) -> (Reply, Answer) {
+    (reply, Answer::No)
+}
 
 impl State {
     fn new(level: Level) -> Self {
@@ -213,6 +240,7 @@ impl State {
             added: 0,
             questions: BTreeMap::new(),
             asked: 0,
+            allowed: BTreeSet::new(),
             revision: 0,
         }
     }
@@ -252,18 +280,40 @@ impl State {
     fn refuse_open(&mut self, keep: impl Fn(&Tool) -> bool) -> Refused {
         let (kept, refused): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.questions)
             .into_iter()
-            .partition(|(_, (tool, _))| keep(tool));
+            .partition(|(_, open)| keep(&open.tool));
         self.questions = kept;
         refused
             .into_iter()
-            .map(|(question, (_, reply))| {
+            .map(|(question, open)| {
                 self.add(Entry::Answered {
                     question,
                     answer: Answer::No,
                 });
-                reply
+                no(open.reply)
             })
             .collect()
+    }
+
+    /// Questions older than `patience` count as no. `None` when there are none.
+    fn expire(&mut self, patience: Duration) -> Option<Refused> {
+        let now = Instant::now();
+        let old: Vec<QuestionId> = self
+            .questions
+            .iter()
+            .filter(|(_, open)| now.saturating_duration_since(open.since) >= patience)
+            .map(|(question, _)| *question)
+            .collect();
+        if old.is_empty() {
+            return None;
+        }
+        let mut refused = Vec::new();
+        for question in old {
+            if let Some(open) = self.questions.remove(&question) {
+                self.add(Entry::Unanswered { question });
+                refused.push(no(open.reply));
+            }
+        }
+        Some(refused)
     }
 
     fn finish(&mut self, end: End) -> Refused {
@@ -281,7 +331,7 @@ impl State {
                 true => End::Failed(Failure::NoStart),
                 false => End::Failed(Failure::Reported),
             }),
-            AgentEvent::ToolCall { reply, .. } if self.ending() || !self.started => vec![reply],
+            AgentEvent::ToolCall { reply, .. } if self.ending() || !self.started => vec![no(reply)],
             _ if self.ending() => return None,
             AgentEvent::Started => {
                 self.started = true;
@@ -307,6 +357,13 @@ impl State {
                 });
                 Vec::new()
             }
+            AgentEvent::Wrote { target, written } => {
+                self.add(Entry::Wrote {
+                    target: shorten(readable(&target)).0,
+                    written,
+                });
+                Vec::new()
+            }
             AgentEvent::Turn(turn) => {
                 if turn != Turn::Done {
                     self.add(Entry::CutShort(turn));
@@ -321,30 +378,49 @@ impl State {
     fn call(&mut self, tool: Tool, reply: Reply) -> Refused {
         let (target, length) = match &tool {
             Tool::Read { target } => (target, target.len()),
-            Tool::Change { target, change } => (target, target.len() + change.len()),
+            Tool::Change(change) => (&change.target, change.size()),
             Tool::Unknown { name } => (name, name.len()),
         };
-        let target = shorten(target.clone()).0;
+        let target = shorten(readable(target)).0;
         let reason = match &tool {
             Tool::Unknown { .. } => Some(Refusal::UnknownTool),
-            Tool::Change { .. } if !self.level.may_edit() => Some(Refusal::Level),
+            Tool::Change(_) if !self.level.may_edit() => Some(Refusal::Level),
             _ if length > MAX_TOOL => Some(Refusal::TooLarge),
             _ => None,
         };
         if let Some(reason) = reason {
             self.add(Entry::Refused { target, reason });
-            return vec![reply];
+            return vec![no(reply)];
+        }
+        if let Tool::Change(change) = &tool
+            && self.unasked(change)
+        {
+            return vec![(reply, Answer::Yes)];
         }
         if self.questions.len() >= MAX_QUESTIONS {
             let mut refused = self.finish(End::Failed(Failure::TooManyQuestions));
-            refused.push(reply);
+            refused.push(no(reply));
             return refused;
         }
         self.asked += 1;
         let question = QuestionId(self.asked);
         self.add(Entry::Asked { question, target });
-        self.questions.insert(question, (tool, reply));
+        self.questions.insert(
+            question,
+            Open {
+                tool,
+                reply,
+                since: Instant::now(),
+            },
+        );
         Vec::new()
+    }
+
+    /// A change that the level, or the user's yes for the file, allows without a question.
+    /// Never one to a file that runs or configures by itself, or one that cannot be undone.
+    fn unasked(&self, change: &super::provider::FileChange) -> bool {
+        let allowed = self.level == Level::EditFreely || self.allowed.contains(&change.key);
+        allowed && !change.sensitive && change.restorable
     }
 }
 
@@ -353,8 +429,9 @@ fn size(entry: &Entry) -> usize {
         Entry::You { text } | Entry::Text { text, .. } => text.len(),
         Entry::Asked { target, .. }
         | Entry::Refused { target, .. }
-        | Entry::Looked { target, .. } => target.len(),
-        Entry::Answered { .. } | Entry::CutShort(_) => 0,
+        | Entry::Looked { target, .. }
+        | Entry::Wrote { target, .. } => target.len(),
+        Entry::Answered { .. } | Entry::Unanswered { .. } | Entry::CutShort(_) => 0,
     }
 }
 
@@ -420,7 +497,9 @@ impl Shared {
         drop(state);
         self.changed.notify_all();
         self.bell.ring();
-        drop(refused);
+        for (reply, answer) in refused {
+            reply.send(answer);
+        }
     }
 
     fn wait_while(&self, at_most: Duration, waiting: impl Fn(&State) -> bool) {
@@ -460,6 +539,7 @@ pub struct About {
     /// The first line of the first message, shortened.
     pub title: String,
     pub since: SystemTime,
+    writer: Option<Arc<Writer>>,
 }
 
 impl About {
@@ -473,6 +553,7 @@ impl About {
                 .take(MAX_TITLE)
                 .collect(),
             since: SystemTime::now(),
+            writer: request.writer.clone(),
         }
     }
 }
@@ -498,6 +579,10 @@ impl Session {
         self.shared.lock().phase()
     }
 
+    pub fn level(&self) -> Level {
+        self.shared.lock().level
+    }
+
     pub fn ended_at(&self) -> Option<SystemTime> {
         self.shared.lock().gone
     }
@@ -515,9 +600,9 @@ impl Session {
             questions: state
                 .questions
                 .iter()
-                .map(|(id, (tool, _))| Question {
+                .map(|(id, open)| Question {
                     id: *id,
-                    tool: tool.clone(),
+                    tool: open.tool.clone(),
                 })
                 .collect(),
             revision: state.revision,
@@ -532,16 +617,27 @@ impl Session {
     }
 
     /// The user's answer. Counts once, and only for a question that is open now.
-    pub fn answer(&self, question: QuestionId, answer: Answer) -> Result<(), NotOpen> {
-        let mut taken = None;
+    pub fn answer(&self, question: QuestionId, answer: Answer) -> Result<(), NotAnswered> {
+        let mut result = Err(NotAnswered::NotOpen);
         self.shared.change(|state| {
-            let (_, reply) = state.questions.remove(&question)?;
+            let open = state.questions.get(&question)?;
+            if answer == Answer::YesForFile {
+                let Tool::Change(change) = &open.tool else {
+                    result = Err(NotAnswered::NotForFile);
+                    return None;
+                };
+                if change.sensitive {
+                    result = Err(NotAnswered::NotForFile);
+                    return None;
+                }
+                state.allowed.insert(change.key.clone());
+            }
+            let open = state.questions.remove(&question)?;
             state.add(Entry::Answered { question, answer });
-            taken = Some(reply);
-            Some(Vec::new())
+            result = Ok(());
+            Some(vec![(open.reply, answer)])
         });
-        taken.ok_or(NotOpen)?.send(answer);
-        Ok(())
+        result
     }
 
     /// The user's next message, once the agent has answered the last one.
@@ -575,12 +671,17 @@ impl Session {
             }
             state.level = level;
             result = Ok(());
-            Some(state.refuse_open(|tool| level.may_edit() || !matches!(tool, Tool::Change { .. })))
+            Some(state.refuse_open(|tool| level.may_edit() || !matches!(tool, Tool::Change(_))))
         });
         result
     }
 
     /// Stops the agent; returns at once. Nothing it sends counts from here on.
+    /// What changes files for this session, when its level may.
+    pub fn writer(&self) -> Option<&Arc<Writer>> {
+        self.about.writer.as_ref()
+    }
+
     pub fn stop(&self) {
         self.shared.change(|state| {
             if state.ending() {
@@ -609,6 +710,7 @@ fn look_after(shared: &Shared, mut agent: Box<dyn RunningAgent>, patience: Patie
         shared.wait_while(LOOK_EVERY, |state| {
             !state.ending() && state.outbox.is_empty()
         });
+        shared.change(|state| state.expire(patience.answer));
         let mut state = shared.lock();
         if state.ending() {
             break;

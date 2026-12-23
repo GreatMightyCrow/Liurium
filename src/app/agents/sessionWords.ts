@@ -11,6 +11,7 @@ import type {
 export const phaseNames: Record<SessionPhase, string> = {
   starting: "Starting",
   running: "Answering",
+  waiting: "Waiting for you",
   yourTurn: "Your turn",
   stopping: "Stopping",
   stopped: "Stopped",
@@ -25,6 +26,7 @@ export const phaseNames: Record<SessionPhase, string> = {
 export const endings: Record<SessionPhase, string | null> = {
   starting: null,
   running: null,
+  waiting: null,
   yourTurn: null,
   stopping: null,
   stopped: "You stopped this session.",

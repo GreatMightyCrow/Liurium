@@ -13,8 +13,8 @@ use std::{
 
 use super::{
     provider::{
-        AgentEvent, Answer, Availability, Level, NotStarted, Provider, Reply, Request,
-        RunningAgent, Tool, Turn,
+        AgentEvent, Answer, Availability, FileChange, Hunk, HunkLine, Level, LineKind, NotStarted,
+        Provider, Reply, Request, RunningAgent, Tool, Turn,
     },
     session::EventSink,
 };
@@ -210,6 +210,7 @@ pub fn request(level: Level) -> Request {
         folder: PathBuf::from(r"C:\made-up"),
         level,
         prompt: "Say hello.".to_owned(),
+        writer: None,
     }
 }
 
@@ -220,8 +221,24 @@ pub fn read(target: &str) -> Tool {
 }
 
 pub fn change(target: &str) -> Tool {
-    Tool::Change {
+    Tool::Change(file_change(target, "hello"))
+}
+
+/// A new line in an ordinary file whose old text is kept.
+pub fn file_change(target: &str, line: &str) -> FileChange {
+    FileChange {
         target: target.to_owned(),
-        change: "+ hello".to_owned(),
+        key: target.to_lowercase(),
+        created: false,
+        hunks: vec![Hunk {
+            old_start: 1,
+            new_start: 1,
+            lines: vec![HunkLine {
+                kind: LineKind::Added,
+                text: line.to_owned(),
+            }],
+        }],
+        sensitive: false,
+        restorable: true,
     }
 }
