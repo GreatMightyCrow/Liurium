@@ -1,25 +1,29 @@
-import { ArrowLeft, Eye, Folder } from "lucide-react";
+import { ArrowLeft, ChevronDown, Eye, Folder, Pencil } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  lowerSession,
   sayToSession,
   type SessionInfo,
+  type SessionLevel,
   stopSession,
 } from "../../lib/ipc/commands";
 import { Button } from "../../ui/Button";
+import { Menu, MenuItem } from "../../ui/Menu";
 import { ErrorState, LoadingState } from "../../ui/StateView";
 import { commandErrorMessage } from "../commandErrorMessage";
 import { Composer } from "./Composer";
 import { SessionLog } from "./SessionLog";
-import { phaseNames, runningTime } from "./sessionWords";
+import { levelNames, levels, phaseNames, runningTime } from "./sessionWords";
 import { errorOf } from "./useMeeting";
-import { useSession } from "./useSessions";
+import type { OpenSession } from "./useSessions";
 import styles from "./Session.module.css";
 
 interface SessionProps {
   id: number;
   /** What the list says about it; missing until the list has it. */
   info: SessionInfo | undefined;
-  revision: number;
+  /** What it said and did, read by the page around it. */
+  open: OpenSession;
   folder: string | null;
   backLabel: string;
   onBack: () => void;
@@ -30,14 +34,14 @@ interface SessionProps {
 export function Session({
   id,
   info: listed,
-  revision,
+  open,
   folder,
   backLabel,
   onBack,
 }: SessionProps) {
   const titleId = useId();
   const back = useRef<HTMLButtonElement>(null);
-  const { talk, error, reload } = useSession(id, revision);
+  const { talk, error, reload } = open;
   const [stopping, setStopping] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // The later of the two: both only ever go on.
@@ -104,10 +108,20 @@ export function Session({
               <span>{runningTime(info, now)}</span>
             </>
           )}
-          <span className={styles.fact}>
-            <Eye className={styles.icon} strokeWidth={1.5} aria-hidden />
-            Read only
-          </span>
+          {info !== undefined && (
+            <Level
+              level={info.level}
+              ended={ended}
+              onLower={(level) => {
+                setProblem(null);
+                lowerSession(id, level).catch((reason: unknown) => {
+                  setProblem(
+                    `The level was not changed. ${commandErrorMessage(errorOf(reason))}`,
+                  );
+                });
+              }}
+            />
+          )}
           {folder !== null && (
             <span className={styles.fact}>
               <Folder className={styles.icon} strokeWidth={1.5} aria-hidden />
@@ -143,11 +157,20 @@ export function Session({
               </Button>
             </p>
           )}
-          <SessionLog talk={talk} phase={info?.phase ?? talk.info.phase} />
+          <SessionLog
+            session={id}
+            talk={talk}
+            phase={info?.phase ?? talk.info.phase}
+            onAnswered={reload}
+          />
           {!ended && (
             <Composer
               place={`session/${String(id)}`}
-              label="Write to Claude Code"
+              label={
+                info?.phase === "waiting"
+                  ? "Claude Code waits for your answer above"
+                  : "Write to Claude Code"
+              }
               gone="That session no longer exists."
               waiting={info?.phase !== "yourTurn"}
               send={async (text) => {
@@ -163,5 +186,55 @@ export function Session({
         </>
       )}
     </section>
+  );
+}
+
+/** What the session may do. A running one can only go down; a session that ended, or
+ *  reads only, has nothing to choose. */
+function Level({
+  level,
+  ended,
+  onLower,
+}: {
+  level: SessionLevel;
+  ended: boolean;
+  onLower: (level: SessionLevel) => void;
+}) {
+  const Icon = level === "readOnly" ? Eye : Pencil;
+  const lower = levels.slice(0, levels.indexOf(level));
+  const name = (
+    <>
+      <Icon className={styles.icon} strokeWidth={1.5} aria-hidden />
+      {levelNames[level]}
+    </>
+  );
+  if (ended || lower.length === 0) {
+    return <span className={styles.fact}>{name}</span>;
+  }
+  return (
+    <Menu
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className={styles.level}
+          aria-label={`${levelNames[level]}. Lower what this session may do`}
+        >
+          {name}
+          <ChevronDown className={styles.icon} strokeWidth={1.5} aria-hidden />
+        </Button>
+      }
+    >
+      {lower.map((one) => (
+        <MenuItem
+          key={one}
+          onSelect={() => {
+            onLower(one);
+          }}
+        >
+          Lower to {levelNames[one]}
+        </MenuItem>
+      ))}
+    </Menu>
   );
 }

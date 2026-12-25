@@ -1,0 +1,186 @@
+@layer components {
+  /* A question in the session's text (M5-019, look C), marked by the accent at its
+     start, or by the warning color for a file that runs programs by itself. */
+  .question {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-border-control);
+    border-inline-start: calc(var(--border-width-mark) + var(--border-width))
+      solid var(--color-accent-text);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .question[data-sensitive] {
+    border-inline-start-color: var(--color-warning);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    align-items: baseline;
+  }
+
+  .title {
+    min-width: 0;
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .path {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-base);
+  }
+
+  .size,
+  .note,
+  .hint {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+  }
+
+  .note {
+    margin: 0;
+  }
+
+  .warning {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    margin: 0;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-base);
+  }
+
+  .warningIcon {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    margin-block-start: var(--border-width-mark);
+    color: var(--color-warning);
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--color-danger);
+  }
+
+  /* Scrolls when long, so the buttons stay near; it takes the focus for the arrow keys. */
+  .change {
+    max-height: var(--size-change-view);
+    overflow: auto;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-canvas);
+  }
+
+  .change:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-base);
+  }
+
+  .table td {
+    padding: 0 var(--space-2);
+    vertical-align: top;
+  }
+
+  .number {
+    width: var(--size-line-number);
+    color: var(--color-text-secondary);
+    text-align: end;
+    user-select: none;
+  }
+
+  /* The new side starts at a line, so the two never run together. */
+  .table:not([data-created]) td:nth-child(3) {
+    border-inline-start: var(--border-width) solid var(--color-border);
+  }
+
+  .text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  [data-kind="removed"] {
+    background: var(--color-diff-removed);
+  }
+
+  [data-kind="added"] {
+    background: var(--color-diff-added);
+  }
+
+  [data-kind="empty"] {
+    background: var(--color-diff-empty);
+  }
+
+  .between td {
+    padding-block: var(--space-1);
+    border-block: var(--border-width) solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+  }
+
+  /* A character that would hide or turn text, named by its code. */
+  .code {
+    margin-inline: var(--border-width);
+    padding-inline: var(--border-width-mark);
+    border: var(--border-width) solid var(--color-warning);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    white-space: nowrap;
+  }
+
+  /* "No" shows its ring whenever it has the focus, also after a click elsewhere: the
+     user has to see where Enter goes (T19). */
+  .no:focus {
+    outline: var(--focus-ring-width) solid var(--color-accent-text);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+
+  .hint {
+    margin-inline-start: auto;
+  }
+
+  /* Off screen but read out. */
+  .hidden {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Contrast themes drop the tints; a mark before the text keeps what changed. */
+  @media (forced-colors: active) {
+    .text[data-kind="removed"]::before {
+      content: "− ";
+    }
+
+    .text[data-kind="added"]::before {
+      content: "+ ";
+    }
+  }
+}

@@ -1,12 +1,14 @@
 import { type ReactNode, useId } from "react";
 import type {
   MeetingAgent,
+  SessionChangedFile,
   SessionInfo,
   TaskName,
   Thread,
 } from "../../lib/ipc/commands";
 import { ago } from "../ago";
 import { AgentTile } from "./AgentTile";
+import { ChangedFiles } from "./ChangedFiles";
 import { phaseNames } from "./sessionWords";
 import { taskState, toolNames } from "./words";
 import styles from "./AgentPanel.module.css";
@@ -18,6 +20,9 @@ interface AgentPanelProps {
   /** The session that is shown. */
   openSession: number | null;
   onOpenSession: (id: number) => void;
+  /** What the open session changed; `null` while none is open or read. */
+  changed: readonly SessionChangedFile[] | null;
+  onRestored: () => void;
   /** `null` while the switch is off. */
   agents: readonly MeetingAgent[] | null;
   threads: readonly Thread[];
@@ -33,6 +38,8 @@ export function AgentPanel({
   sessionsFailed,
   openSession,
   onOpenSession,
+  changed,
+  onRestored,
   agents,
   threads,
   open,
@@ -66,7 +73,10 @@ export function AgentPanel({
                   }}
                 >
                   <bdi className={styles.threadTitle}>{session.title}</bdi>{" "}
-                  <span className={styles.state}>
+                  <span
+                    className={styles.state}
+                    data-waiting={session.phase === "waiting" ? "" : undefined}
+                  >
                     {phaseNames[session.phase]}
                   </span>
                 </button>
@@ -75,6 +85,15 @@ export function AgentPanel({
           </ul>
         )}
       </Section>
+      {openSession !== null && changed !== null && changed.length > 0 && (
+        <Section title="Changed by this session">
+          <ChangedFiles
+            session={openSession}
+            files={changed}
+            onRestored={onRestored}
+          />
+        </Section>
+      )}
       {agents !== null && (
         <Section title="Here now">
           {agents.length === 0 ? (

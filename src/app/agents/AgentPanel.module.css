@@ -133,6 +133,64 @@
     overflow-wrap: anywhere;
   }
 
+  /* A session that waits for the user's answer (M5-019). */
+  .state[data-waiting] {
+    color: var(--color-accent-text);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* The files the open session changed, each with Restore (M5-019). */
+  .changed {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .changedFile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    align-items: center;
+    font-size: var(--font-size-sm);
+  }
+
+  .changedName {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .changedIcon {
+    flex: none;
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    margin-block-start: var(--border-width-mark);
+  }
+
+  .changedText {
+    display: grid;
+    min-width: 0;
+  }
+
+  .changedPath,
+  .dialogPath {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  .dialogPath {
+    margin: 0;
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--color-danger);
+  }
+
   @media (forced-colors: active) {
     .thread[aria-current] {
       background: var(--color-forced-selected);

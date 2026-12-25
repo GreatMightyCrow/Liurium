@@ -43,6 +43,25 @@
     --color-warning: #f0d35e;
     --color-danger: #f2889e;
 
+    /* Color: a change to a file (M5-019), removed and added lines and the empty side of
+       a row. Tints of the status colors, so they follow the mode; the text on them stays
+       the normal text color. */
+    --color-diff-removed: color-mix(
+      in srgb,
+      var(--color-danger) 16%,
+      transparent
+    );
+    --color-diff-added: color-mix(
+      in srgb,
+      var(--color-success) 16%,
+      transparent
+    );
+    --color-diff-empty: color-mix(
+      in srgb,
+      var(--color-text-secondary) 8%,
+      transparent
+    );
+
     /* Color: agents (M5-014), the same for every accent and base of a mode. Only for the
        tile with an agent's initials; away from the accents and the status colors. */
     --color-agent-blue: #86b1ff;
@@ -119,6 +138,12 @@
     --size-message: 520px;
     /* The widest line of a session, which reads like a page (M5-007) */
     --size-session-text: 720px;
+    /* A question to change a file, old and new side by side (M5-019), and the height
+       its change gets before it scrolls */
+    --size-session-change: 1040px;
+    --size-change-view: 60vh;
+    /* The column of line numbers beside a change */
+    --size-line-number: 5ch;
     --size-agent-tile: 32px;
     --size-agent-tile-sm: 20px;
 

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  type SessionChangedFile,
   type SessionEntry,
   type SessionInfo,
+  type SessionQuestion,
   sessionList,
   sessionView,
   waitSessions,
@@ -99,57 +101,92 @@ export interface SessionTalk {
   first: number;
   /** The beginning is gone: a session keeps only so much. */
   cut: boolean;
+  /** Open now, oldest first (M5-019). */
+  questions: readonly SessionQuestion[];
+  /** The files it changed, which "Restore" brings back. */
+  changed: readonly SessionChangedFile[];
 }
 
-/** What happened in one session. Only what is new is asked for, one question at a time,
- *  so nothing shows twice. Use a `key` when the session changes. */
-export function useSession(
-  id: number,
-  revision: number,
-): {
+export interface OpenSession {
+  /** `null` until read once, and while no session is open. */
   talk: SessionTalk | null;
   error: CommandError | null;
   reload: () => void;
-} {
-  const [talk, setTalk] = useState<SessionTalk | null>(null);
-  const [error, setError] = useState<CommandError | null>(null);
+}
+
+/** What happened in the open session, `null` for none. Only what is new is asked for,
+ *  one question at a time, so nothing shows twice; another session starts afresh. */
+export function useSession(id: number | null, revision: number): OpenSession {
+  const [state, setState] = useState<{
+    id: number | null;
+    talk: SessionTalk | null;
+    error: CommandError | null;
+  }>({ id, talk: null, error: null });
   const seen = useRef(0);
   const reading = useRef(false);
   const again = useRef(false);
-  const shown = useRef(true);
+  /** Grows whenever the page starts afresh; an answer for an older round counts not. */
+  const round = useRef(0);
+  // Another session: nothing of the last one stays.
+  if (state.id !== id) {
+    setState({ id, talk: null, error: null });
+  }
 
   const read = useCallback(() => {
+    if (id === null) {
+      return;
+    }
     if (reading.current) {
       again.current = true;
       return;
     }
     reading.current = true;
+    const mine = round.current;
     const ask = () => {
       again.current = false;
       void sessionView(id, seen.current)
         .then(
           (view) => {
+            if (mine !== round.current) {
+              return;
+            }
             const missed = view.dropped > seen.current;
             seen.current = view.seen;
-            setError(null);
-            setTalk((last) => {
-              const all = [...(last?.entries ?? []), ...view.entries];
+            setState((last) => {
+              const before = last.id === id ? last.talk : null;
+              const all = [...(before?.entries ?? []), ...view.entries];
               return {
-                info: view.info,
-                entries: all.slice(-MOST_ENTRIES),
-                first:
-                  (last?.first ?? 0) + Math.max(0, all.length - MOST_ENTRIES),
-                cut:
-                  (last?.cut ?? false) || missed || all.length > MOST_ENTRIES,
+                id,
+                error: null,
+                talk: {
+                  info: view.info,
+                  entries: all.slice(-MOST_ENTRIES),
+                  first:
+                    (before?.first ?? 0) +
+                    Math.max(0, all.length - MOST_ENTRIES),
+                  cut:
+                    (before?.cut ?? false) ||
+                    missed ||
+                    all.length > MOST_ENTRIES,
+                  questions: view.questions,
+                  changed: view.changed,
+                },
               };
             });
           },
           (reason: unknown) => {
-            setError(errorOf(reason));
+            if (mine === round.current) {
+              setState((last) =>
+                last.id === id ? { ...last, error: errorOf(reason) } : last,
+              );
+            }
           },
         )
         .then(() => {
-          if (again.current && shown.current) {
+          if (mine !== round.current) {
+            return;
+          }
+          if (again.current) {
             ask();
           } else {
             reading.current = false;
@@ -160,14 +197,22 @@ export function useSession(
   }, [id]);
 
   useEffect(() => {
-    shown.current = true;
+    round.current += 1;
+    seen.current = 0;
+    again.current = false;
+    reading.current = false;
     return () => {
-      shown.current = false;
+      round.current += 1;
     };
-  }, []);
+  }, [id]);
   useEffect(() => {
     read();
   }, [read, revision]);
 
-  return { talk, error, reload: read };
+  const mine = state.id === id;
+  return {
+    talk: mine ? state.talk : null,
+    error: mine ? state.error : null,
+    reload: read,
+  };
 }

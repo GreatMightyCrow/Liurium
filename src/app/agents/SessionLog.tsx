@@ -1,15 +1,34 @@
-import { Ban, ChevronRight, FileText, Folder, Search } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { SessionLook, SessionPhase } from "../../lib/ipc/commands";
-import { Button } from "../../ui/Button";
 import {
+  Ban,
+  Check,
+  ChevronRight,
+  CircleX,
+  FileText,
+  Folder,
+  Plus,
+  Search,
+} from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type {
+  SessionLook,
+  SessionPhase,
+  SessionWritten,
+} from "../../lib/ipc/commands";
+import { Button } from "../../ui/Button";
+import { Question } from "./Question";
+import {
+  type Answered,
+  answerWords,
   endings,
   type Looked,
   lookTarget,
   lookWords,
   type SessionItem,
+  refusalWords,
   sessionItems,
+  writtenWords,
 } from "./sessionWords";
+import { Visible } from "./Visible";
 import type { SessionTalk } from "./useSessions";
 import styles from "./Session.module.css";
 
@@ -19,11 +38,15 @@ const NEAR_END = 32;
 /** What was said and looked at in a session, as a page to read: the user's words as
  *  blocks, the answers in full width. All of it is plain text. */
 export function SessionLog({
+  session,
   talk,
   phase,
+  onAnswered,
 }: {
+  session: number;
   talk: SessionTalk;
   phase: SessionPhase;
+  onAnswered: () => void;
 }) {
   const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -33,7 +56,8 @@ export function SessionLog({
     () => sessionItems(talk.entries, talk.first),
     [talk.entries, talk.first],
   );
-  const count = talk.first + talk.entries.length;
+  // An open question counts as new, so the page goes to it.
+  const count = talk.first + talk.entries.length + talk.questions.length;
   const newest = talk.entries[talk.entries.length - 1];
   const mine = talk.entries.length > 0 && newest.what === "you";
 
@@ -84,9 +108,19 @@ export function SessionLog({
         {items.map((item) => (
           <Item key={item.key} item={item} />
         ))}
+        {talk.questions.map((question) => (
+          <Question
+            key={question.id}
+            session={session}
+            question={question}
+            onAnswered={onAnswered}
+          />
+        ))}
         <p role="status" className={styles.hint}>
           {phase === "starting" && "Claude Code is starting…"}
           {phase === "running" && "Claude Code is answering…"}
+          {phase === "waiting" &&
+            "Claude Code waits for your answer before it goes on."}
           {endings[phase]}
         </p>
       </div>
@@ -111,6 +145,9 @@ export function SessionLog({
 function Item({ item }: { item: SessionItem }) {
   if (item.kind === "looks") {
     return <Looks looks={item.looks} number={item.key} />;
+  }
+  if (item.kind === "answer") {
+    return <Answer entry={item.entry} target={item.target} number={item.key} />;
   }
   const { entry, key } = item;
   switch (entry.what) {
@@ -147,7 +184,75 @@ function Item({ item }: { item: SessionItem }) {
           Claude Code could not finish this answer. You can write again.
         </p>
       );
+    case "wrote": {
+      const Icon = wroteIcons[entry.written];
+      const done = entry.written === "created" || entry.written === "changed";
+      return (
+        <p
+          data-entry={key}
+          className={styles.act}
+          data-refused={done ? undefined : ""}
+        >
+          <Icon className={styles.icon} strokeWidth={1.5} aria-hidden />
+          <span className={styles.verb}>
+            {writtenWords[entry.written]}
+          </span>{" "}
+          <bdi className={styles.target}>
+            <Visible text={entry.target} path />
+          </bdi>
+        </p>
+      );
+    }
+    case "refused":
+      return (
+        <p data-entry={key} className={styles.act} data-refused="">
+          <Ban className={styles.icon} strokeWidth={1.5} aria-hidden />
+          <span className={styles.verb}>Refused</span>{" "}
+          <bdi className={styles.target}>
+            <Visible text={entry.target} path />
+          </bdi>{" "}
+          <span>{refusalWords[entry.reason]}</span>
+        </p>
+      );
   }
+}
+
+const wroteIcons: Record<SessionWritten, typeof FileText> = {
+  created: Plus,
+  changed: Check,
+  changedMeanwhile: CircleX,
+  unsaved: CircleX,
+  refused: Ban,
+  failed: CircleX,
+};
+
+function Answer({
+  entry,
+  target,
+  number,
+}: {
+  entry: Answered;
+  target: string | null;
+  number: number;
+}) {
+  const file =
+    target === null ? (
+      "a file"
+    ) : (
+      <bdi className={styles.target}>
+        <Visible text={target} path />
+      </bdi>
+    );
+  return (
+    <p data-entry={number} className={styles.act}>
+      <span>
+        {entry.what === "answered"
+          ? answerWords[entry.answer]
+          : "No answer in 15 minutes, so Liurium said no to the change to"}{" "}
+        {file}.
+      </span>
+    </p>
+  );
 }
 
 const icons: Record<SessionLook, typeof FileText> = {

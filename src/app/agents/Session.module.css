@@ -93,6 +93,14 @@
     overflow-wrap: anywhere;
   }
 
+  /* The level of an editing session, a button that only goes down (M5-019). */
+  .level {
+    gap: var(--space-2);
+    border: var(--border-width) solid var(--color-border-control);
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+  }
+
   .problem {
     margin: 0;
     padding: var(--space-3) var(--space-5) 0;
@@ -134,6 +142,11 @@
     max-width: var(--size-session-text);
   }
 
+  /* A question shows old and new side by side, so it gets more room (M5-019). */
+  .log > section {
+    max-width: var(--size-session-change);
+  }
+
   .unseen {
     position: absolute;
     inset-block-end: var(--space-3);
@@ -153,6 +166,7 @@
   /* In line with the text inside the user's block. */
   .agent,
   .looks,
+  .act,
   .notice,
   .hint {
     padding-inline: calc(var(--space-3) + var(--border-width));
@@ -244,7 +258,20 @@
   }
 
   .look[data-refused],
-  .look[data-refused] .target {
+  .look[data-refused] .target,
+  .act[data-refused],
+  .act[data-refused] .target {
     color: var(--color-danger);
+  }
+
+  /* What the session changed, refused or was answered: one line each, in sight. */
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    align-items: center;
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
   }
 }

@@ -25,7 +25,7 @@ import { Talk } from "./agents/Talk";
 import { TaskThread } from "./agents/TaskThread";
 import { useConversation } from "./agents/useConversation";
 import { errorOf, useMeeting } from "./agents/useMeeting";
-import { useSessions } from "./agents/useSessions";
+import { useSession, useSessions } from "./agents/useSessions";
 import { commandErrorMessage } from "./commandErrorMessage";
 import { useColumn } from "./layoutChoice";
 import { requestTask } from "./tasks/taskRequest";
@@ -123,6 +123,12 @@ function Project({
     reload,
   } = useSessions(view.project);
   const [session, setSession] = useState<number | null>(null);
+  const opened = useSession(session, revision);
+  // Only one session may change files, until all of it has ended (T21).
+  const editing =
+    sessions?.some(
+      ({ level, endedMs }) => level !== "readOnly" && endedMs === null,
+    ) ?? false;
   const folder = useFolder(view.project);
   // A task's text may wait here (M5-007). It is only shown, never sent by itself.
   const [asked] = useState(sessionRequest);
@@ -224,6 +230,7 @@ function Project({
         onOpenChange={setStarting}
         project={view.project}
         folder={folder}
+        editing={editing}
         text={text}
         onText={setText}
         onStarted={(id) => {
@@ -242,7 +249,7 @@ function Project({
                 key={session}
                 id={session}
                 info={sessions?.find(({ id }) => id === session)}
-                revision={revision}
+                open={opened}
                 folder={folder}
                 backLabel={meaning ? "Back" : "Back to chat"}
                 onBack={() => {
@@ -301,6 +308,8 @@ function Project({
             sessionsFailed={sessionsError !== null}
             openSession={session}
             onOpenSession={openSession}
+            changed={session === null ? null : (opened.talk?.changed ?? null)}
+            onRestored={opened.reload}
             agents={allowed ? view.agents : null}
             threads={threads}
             open={thread?.id ?? null}

@@ -186,14 +186,15 @@ test("the dialog says what counts before a start, and Start sends the text", asy
   });
   show();
   const dialog = await openDialog();
-  for (const words of [
-    FOLDER,
-    /Read only\./,
-    /your own Claude account/,
-    /\.env/,
-  ]) {
+  for (const words of [FOLDER, /your own Claude account/, /\.env/]) {
     expect(within(dialog).getByText(words)).toBeDefined();
   }
+  // Every session starts as Read only (M5-019).
+  expect(
+    within(dialog)
+      .getByRole("radio", { name: "Read only" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
   expect(button("Start session").disabled).toBe(true);
   fireEvent.change(within(dialog).getByRole("textbox"), {
     target: { value: "Why does it fail?" },

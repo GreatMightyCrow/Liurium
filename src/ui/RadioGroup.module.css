@@ -21,9 +21,34 @@
     cursor: pointer;
   }
 
-  .options[data-disabled] .option {
+  .options[data-disabled] .option,
+  .option[data-disabled] {
     opacity: var(--opacity-disabled);
     cursor: default;
+  }
+
+  /* An option with a line that says what it means: the ring stands by its name. */
+  .option[data-described] {
+    align-items: flex-start;
+    padding-block: var(--space-1);
+  }
+
+  .option[data-described] .radio {
+    margin-block-start: var(--border-width-mark);
+  }
+
+  .text {
+    display: grid;
+    min-width: 0;
+  }
+
+  .name {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .description {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
   }
 
   /* A ring with a dot when chosen; the ring needs 3:1 against the surface. */

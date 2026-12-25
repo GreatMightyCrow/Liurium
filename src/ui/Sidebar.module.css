@@ -132,4 +132,26 @@
     width: var(--size-icon-md);
     height: var(--size-icon-md);
   }
+
+  /* Something there waits for the user (M5-019): a dot at the end of the row, or at
+     the icon's corner when only icons show. */
+  .link {
+    position: relative;
+  }
+
+  .mark {
+    flex: none;
+    width: var(--space-2);
+    height: var(--space-2);
+    margin-inline-start: auto;
+    border: var(--border-width) solid var(--color-accent-text);
+    border-radius: var(--radius-capsule);
+    background: var(--color-accent-text);
+  }
+
+  .sidebar[data-collapsed] .mark {
+    position: absolute;
+    inset-block-start: var(--space-1);
+    inset-inline-end: var(--space-1);
+  }
 }

@@ -4,6 +4,7 @@ import { Router, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import styles from "./App.module.css";
 import { StopSessions } from "./app/agents/StopSessions";
+import { useWaiting } from "./app/agents/useWaiting";
 import { AppRoutes } from "./app/AppRoutes";
 import { areas } from "./app/areas";
 import { CloseQuestionDialog } from "./app/CloseQuestionDialog";
@@ -55,6 +56,14 @@ function Shell({ frame, theme }: { frame: FrameStyle; theme: Theme }) {
   const [collapsed, setCollapsed] = useSidebarCollapsed(location);
   const sidebarWidth = useColumn("sidebar");
   useSearchShortcut();
+  const waiting = useWaiting();
+  const items = waiting
+    ? mainAreas.map((area) =>
+        area.path === "/agents"
+          ? { ...area, mark: "a session waits for your answer" }
+          : area,
+      )
+    : mainAreas;
   return (
     <AppShell
       frame={frame}
@@ -66,7 +75,7 @@ function Shell({ frame, theme }: { frame: FrameStyle; theme: Theme }) {
       sidebar={
         <Sidebar
           title="Liurium"
-          items={mainAreas}
+          items={items}
           endItems={endAreas}
           collapsed={collapsed}
           onToggle={setCollapsed}

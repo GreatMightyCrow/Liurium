@@ -2,12 +2,14 @@ import { useEffect, useId, useState } from "react";
 import {
   agentAvailability,
   type AgentAvailability,
+  type SessionLevel,
   startSession,
 } from "../../lib/ipc/commands";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogClose } from "../../ui/Dialog";
+import { RadioGroup } from "../../ui/RadioGroup";
 import { commandErrorMessage } from "../commandErrorMessage";
-import { missing } from "./sessionWords";
+import { levelMeanings, levelNames, levels, missing } from "./sessionWords";
 import { errorOf } from "./useMeeting";
 import styles from "./StartSession.module.css";
 
@@ -19,6 +21,8 @@ interface StartSessionProps {
   onOpenChange: (open: boolean) => void;
   project: string;
   folder: string | null;
+  /** Another session may change files, so this one can only read (T21). */
+  editing: boolean;
   text: string;
   onText: (text: string) => void;
   onStarted: (session: number) => void;
@@ -32,6 +36,7 @@ export function StartSession({
   onOpenChange,
   project,
   folder,
+  editing,
   text,
   onText,
   onStarted,
@@ -43,6 +48,9 @@ export function StartSession({
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Read only comes first and is where every new session starts.
+  const [chosen, setChosen] = useState<SessionLevel>("readOnly");
+  const level = editing ? "readOnly" : chosen;
 
   useEffect(() => {
     if (!open) {
@@ -74,6 +82,7 @@ export function StartSession({
     if (!next) {
       setFound(null);
       setProblem(null);
+      setChosen("readOnly");
     }
     onOpenChange(next);
   };
@@ -83,7 +92,7 @@ export function StartSession({
   const start = () => {
     setBusy(true);
     setProblem(null);
-    startSession(project, text, "readOnly")
+    startSession(project, text, level)
       .then(
         (started) => {
           if (started.state === "unavailable") {
@@ -122,7 +131,7 @@ export function StartSession({
     >
       <div className={styles.field}>
         <label htmlFor={fieldId} className={styles.label}>
-          What should Claude Code look into?
+          What should Claude Code do?
         </label>
         <textarea
           id={fieldId}
@@ -135,15 +144,30 @@ export function StartSession({
           }}
         />
       </div>
+      <div className={styles.levels}>
+        <RadioGroup
+          label="What may Claude Code do?"
+          value={level}
+          disabled={busy}
+          options={levels.map((one) => ({
+            value: one,
+            label: levelNames[one],
+            description: levelMeanings[one],
+            disabled: editing && one !== "readOnly",
+          }))}
+          onChange={setChosen}
+        />
+        {editing && (
+          <p className={styles.reason}>
+            Another session can change files. Only one session at a time may, so
+            this one reads only.
+          </p>
+        )}
+      </div>
       <dl className={styles.facts}>
         <dt>Project</dt>
         <dd>
           <bdi>{folder ?? "The open project"}</bdi>
-        </dd>
-        <dt>Allowed</dt>
-        <dd>
-          Read only. It can read, list and search files, but not change them or
-          run commands.
         </dd>
         <dt>Sent to Anthropic</dt>
         <dd>
@@ -153,7 +177,7 @@ export function StartSession({
         <dt>Kept back</dt>
         <dd>
           .env files, keys, .git, .liurium and what you added in Settings under
-          Agents.
+          Agents. No commands at any level.
         </dd>
       </dl>
       <div id={statusId} className={styles.status}>

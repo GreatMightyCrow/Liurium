@@ -7,6 +7,9 @@ export interface SidebarItem {
   path: string;
   label: string;
   icon: LucideIcon;
+  /** Something there waits for the user, such as a session's question (M5-019): a dot,
+   *  and these words for screen readers and the tooltip. */
+  mark?: string;
 }
 
 interface SidebarProps {
@@ -91,10 +94,17 @@ function SidebarLink({
       <span className={collapsed ? styles.hiddenLabel : undefined}>
         {item.label}
       </span>
+      {item.mark !== undefined && (
+        <span className={styles.mark}>
+          <span className={styles.hiddenLabel}>, {item.mark}</span>
+        </span>
+      )}
     </Link>
   );
+  const named =
+    item.mark === undefined ? item.label : `${item.label}, ${item.mark}`;
   return (
     // Re-choosing the current page replaces the entry, so Back never lands on the same page.
-    <li>{collapsed ? <Tooltip label={item.label}>{link}</Tooltip> : link}</li>
+    <li>{collapsed ? <Tooltip label={named}>{link}</Tooltip> : link}</li>
   );
 }
