@@ -57,9 +57,14 @@ Nothing has been released yet. This section lists what the application can do to
 - Through Liurium, connected agents can read, add, change, move, and trash notes and tasks. Liurium gives them no way to delete either for good, or to overwrite a note or task that changed since they read it. A note you are still writing in is left alone. This also applies to projects whose agent switch is already on.
 - Liurium copies the project's database before a connection's first change, and keeps a note's old text before each change to it. "Restore" in the chat brings that text back. Old texts take at most 200 MB per project; the oldest go first.
 - Chat shared by you and all connected agents, with a thread per task, and an overview of who is connected and what they work on.
-- Claude Code sessions inside Liurium, started on the Agents page or with "Start agent…" at a task. They use your own Claude Code installation and account and can only read. The dialog shows the whole text before it is sent. Folder, state, time, and Stop stay in sight, and up to three sessions run at once.
+- Claude Code sessions inside Liurium, started on the Agents page or with "Start agent…" at a task. They use your own Claude Code installation and account. The dialog shows the whole text before it is sent. Folder, state, time, and Stop stay in sight, and up to three sessions run at once.
 - A session reads, lists, and searches files only through Liurium, which shows each look and refuses `.env` files, keys, `.git`, `.liurium`, and the paths you add in Settings. It goes by names: a secret in an ordinary file is not recognized.
 - Closing the window, changing the project, or restarting asks before open sessions are stopped. Nothing of a session is kept after Liurium closes.
+- A session can also change files: you choose Read only, Edit with approval, or Edit freely when you start it. Only one session at a time may change files, and a running session's level can only go down.
+- At Edit with approval, a session asks before each change and shows all of it, the old text beside the new one. "No" has the focus, so Enter alone says no, and Allow works only after a short moment. Edit freely writes without asking, except for files that run or configure programs by themselves, such as `package.json`, `CLAUDE.md` or `.github`, which always ask. A question nobody answers for 15 minutes counts as no.
+- Characters that are invisible or turn the reading direction are shown by their code in a question, so a change cannot look like something else.
+- Before a session first changes a file, Liurium keeps its old text in the project. "Changed by this session" lists every file with Restore, which brings the old text back and moves the current one to the project's trash. Liurium writes nothing it cannot restore without saying so in the question, and never writes a file that has unsaved text in the editor or changed after you were asked.
+- A session that waits for your answer is marked in the session list and with a dot at Agents in the sidebar.
 
 #### Application
 

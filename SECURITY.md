@@ -24,5 +24,5 @@ Liurium treats notes, file names, imported folders, project databases, and every
 - reading, writing, or deleting files outside the opened project,
 - bypassing the app's permission model,
 - a connected agent that reaches a project whose agent switch is off, or does more than its tools allow,
-- an agent session started in Liurium that gets a file Liurium keeps from it, changes anything, or keeps running after it was stopped,
+- an agent session started in Liurium that gets a file Liurium keeps from it, changes a file without the approval its level needs, changes a file it cannot restore without saying so, or keeps running after it was stopped,
 - loss or silent overwriting of user data.
