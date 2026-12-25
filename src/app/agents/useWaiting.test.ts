@@ -67,13 +67,29 @@ test("a session's question marks the sidebar until it is answered", async () => 
   });
 });
 
-test("without an open project nothing is marked and nothing is waited for", async () => {
-  vi.mocked(getCurrentProject).mockResolvedValue({ state: "none" });
+test("a project opened later is seen as soon as one of its sessions asks", async () => {
+  const opened = await getCurrentProject();
+  vi.mocked(getCurrentProject)
+    .mockResolvedValueOnce({ state: "none" })
+    .mockResolvedValue(opened);
+  vi.mocked(sessionList).mockResolvedValue({
+    sessions: [info("waiting")],
+    revision: 2,
+  });
   const { result } = renderHook(() => useWaiting());
   await waitFor(() => {
-    expect(getCurrentProject).toHaveBeenCalled();
+    expect(waitSessions).toHaveBeenCalledWith(0);
   });
   expect(result.current).toBe(false);
   expect(sessionList).not.toHaveBeenCalled();
-  expect(waitSessions).not.toHaveBeenCalled();
+
+  // The session's start and its question wake the waiting call, not a timer.
+  act(() => {
+    wake();
+  });
+
+  await waitFor(() => {
+    expect(result.current).toBe(true);
+  });
+  expect(waitSessions).toHaveBeenLastCalledWith(2);
 });

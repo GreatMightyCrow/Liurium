@@ -7,23 +7,28 @@ import {
 
 /** After a failed call. */
 const RETRY_AFTER_MS = 5000;
-/** Without an open project, when to look again. */
-const LOOK_AGAIN_MS = 30000;
 
 /** Whether a session of the open project waits for the user's answer (M5-019), for the
- *  sidebar on every page. Rust answers the waiting call when a session changed, and
- *  after 30 seconds, which also finds another open project. */
+ *  sidebar on every page. Rust answers the waiting call when any session changed, and
+ *  after 30 seconds. A session starts only in an open project, so without one the
+ *  waiting call alone is enough to notice a project opened later. */
 export function useWaiting(): boolean {
   const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     let current = true;
     let timer: number | null = null;
+    let seen = 0;
     const later = (ms: number) => {
       if (current) {
         timer = window.setTimeout(round, ms);
       }
     };
+    const next = () =>
+      waitSessions(seen).then((revision) => {
+        seen = revision;
+        round();
+      });
     const failed = () => {
       // Nothing to show then; the page itself says what went wrong.
       if (current) {
@@ -39,15 +44,15 @@ export function useWaiting(): boolean {
           }
           if (open.state !== "open") {
             setWaiting(false);
-            later(LOOK_AGAIN_MS);
-            return;
+            return next();
           }
           return sessionList(open.project.id).then(({ sessions, revision }) => {
             if (!current) {
               return;
             }
+            seen = revision;
             setWaiting(sessions.some(({ phase }) => phase === "waiting"));
-            return waitSessions(revision).then(round);
+            return next();
           });
         })
         .catch(failed);
