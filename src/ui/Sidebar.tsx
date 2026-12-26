@@ -82,27 +82,25 @@ function SidebarLink({
     location === item.path ||
     (item.path !== "/" && location.startsWith(`${item.path}/`));
   const Icon = item.icon;
+  const named =
+    item.mark === undefined ? item.label : `${item.label}, ${item.mark}`;
   const link = (
     <Link
       href={item.path}
       replace={isCurrent}
       className={styles.link}
       aria-current={isCurrent ? "page" : undefined}
+      // Named here, not from its parts: browsers put a space between flex items.
+      aria-label={item.mark === undefined ? undefined : named}
     >
       <Icon className={styles.icon} strokeWidth={1.5} aria-hidden />
       {/* Collapsed, the name stays for screen readers and shows as a tooltip. */}
       <span className={collapsed ? styles.hiddenLabel : undefined}>
         {item.label}
       </span>
-      {item.mark !== undefined && (
-        <span className={styles.mark}>
-          <span className={styles.hiddenLabel}>, {item.mark}</span>
-        </span>
-      )}
+      {item.mark !== undefined && <span className={styles.mark} aria-hidden />}
     </Link>
   );
-  const named =
-    item.mark === undefined ? item.label : `${item.label}, ${item.mark}`;
   return (
     // Re-choosing the current page replaces the entry, so Back never lands on the same page.
     <li>{collapsed ? <Tooltip label={named}>{link}</Tooltip> : link}</li>

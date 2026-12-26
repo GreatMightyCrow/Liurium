@@ -39,7 +39,9 @@ test("a mark is a dot that screen readers hear with the link's name (M5-019)", a
 test("collapsed, the mark stays in the link's name", () => {
   show(true, "a session waits for your answer");
   expect(
-    screen.getByRole("link", { name: /a session waits for your answer/ }),
+    screen.getByRole("link", {
+      name: "Agents, a session waits for your answer",
+    }),
   ).toBeDefined();
 });
 
