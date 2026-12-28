@@ -1,8 +1,12 @@
 // How to add Liurium to the programs agents run in (ADR-0026). Liurium shows these
 // lines and never writes into the programs' own settings. Checked with Claude Code
-// 2.1.348 and Codex 0.167.0.
+// 2.1.348 and Codex 0.167.0. The wake hook (M5-020) follows code.claude.com/docs/en/hooks:
+// a `Stop` hook with `asyncRewake` wakes an idle session when it ends with code 2.
 
 const ARGUMENT = "--agent-helper";
+const WAKE_ARGUMENT = "--wake-hook";
+/** Seconds; longer than the hook waits by itself (8 hours), so it ends on its own. */
+const WAKE_TIMEOUT = 30000;
 
 export interface ConnectStep {
   program: string;
@@ -33,4 +37,21 @@ export function connectSteps(helper: string): ConnectStep[] {
       text: `[mcp_servers.liurium]\ncommand = ${JSON.stringify(helper)}\nargs = ["${ARGUMENT}"]`,
     },
   ];
+}
+
+/** For Claude Code only: a mention in the chat wakes the session (M5-020). Codex holds the
+ *  user's messages while such a hook waits, so it has none. */
+export function wakeStep(helper: string): ConnectStep {
+  const hook = {
+    type: "command",
+    command: helper,
+    args: [WAKE_ARGUMENT],
+    asyncRewake: true,
+    timeout: WAKE_TIMEOUT,
+  };
+  return {
+    program: "Claude Code: wake when mentioned",
+    hint: "Optional. In the file settings.json in the folder .claude of your user folder, add this inside the outermost braces, after a comma. If the file has “hooks” already, add only the “Stop” part there. Applies to sessions started afterwards.",
+    text: `"hooks": ${JSON.stringify({ Stop: [{ hooks: [hook] }] }, null, 2)}`,
+  };
 }

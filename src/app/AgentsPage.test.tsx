@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   type AgentChange,
   allowAgents,
+  allowWaking,
   chatRoom,
   type ChatRoom,
   chatWrite,
@@ -34,6 +35,7 @@ import { takeTaskRequest } from "./tasks/taskRequest";
 
 vi.mock("../lib/ipc/commands", () => ({
   allowAgents: vi.fn(),
+  allowWaking: vi.fn(),
   chatRoom: vi.fn(),
   chatWrite: vi.fn(),
   getCurrentProject: vi.fn(),
@@ -51,6 +53,8 @@ const READY: Ready = {
   project: "p1",
   name: "Garden",
   allowed: true,
+  waking: false,
+  wakePausedUntilMs: null,
   helper: "C:\\Apps\\liurium.exe",
   agents: [],
   revision: 1,
@@ -65,6 +69,7 @@ const CODEX: MeetingAgent = {
   lastMs: null,
   task: null,
   activity: null,
+  wakeable: false,
 };
 
 const EMPTY: ChatRoom = {
@@ -830,6 +835,106 @@ test("another project shows its own conversation, not the last one's", async () 
   await screen.findByText("In Garden");
   expect((await field()).value).toBe("For Garden");
   fireEvent.change(await field(), { target: { value: "" } });
+});
+
+test("after an @ the agents here are suggested, and one is taken with Enter", async () => {
+  vi.mocked(meetingView).mockResolvedValue({
+    ...READY,
+    agents: [
+      { ...CODEX, id: 1, name: "Claude Code" },
+      { ...CODEX, id: 2, name: "Codex" },
+      { ...CODEX, id: 3, name: "Codex 2" },
+    ],
+  });
+  open();
+  const text = await field();
+  fireEvent.change(text, { target: { value: "Please @co" } });
+  const list = await screen.findByRole("listbox", {
+    name: "Agents to mention",
+  });
+  const names = () =>
+    within(list)
+      .getAllByRole("option")
+      .map((one) => [one.textContent, one.getAttribute("aria-selected")]);
+  expect(names()).toEqual([
+    ["Codex", "true"],
+    ["Codex 2", "false"],
+  ]);
+  expect(text.getAttribute("aria-activedescendant")).toBe(
+    within(list).getByRole("option", { name: "Codex" }).id,
+  );
+  fireEvent.keyDown(text, { key: "ArrowDown" });
+  expect(names()[1]).toEqual(["Codex 2", "true"]);
+  fireEvent.keyDown(text, { key: "ArrowDown" });
+  expect(names()[0]).toEqual(["Codex", "true"]);
+  fireEvent.keyDown(text, { key: "ArrowUp" });
+
+  // Enter takes the name instead of sending.
+  fireEvent.keyDown(text, { key: "Enter" });
+  expect(text.value).toBe("Please @Codex 2 ");
+  expect(chatWrite).not.toHaveBeenCalled();
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(await axeViolations()).toEqual([]);
+
+  fireEvent.keyDown(text, { key: "Enter" });
+  await waitFor(() => {
+    expect(chatWrite).toHaveBeenCalledWith("p1", "Please @Codex 2 ", null);
+  });
+});
+
+test("Escape closes the suggestions, a click takes one, and other text gets none", async () => {
+  vi.mocked(meetingView).mockResolvedValue({
+    ...READY,
+    agents: [{ ...CODEX, name: "Claude Code" }],
+  });
+  open();
+  const text = await field();
+  fireEvent.change(text, { target: { value: "mail@cl" } });
+  expect(screen.queryByRole("listbox")).toBeNull();
+
+  fireEvent.change(text, { target: { value: "@cl" } });
+  await screen.findByRole("listbox");
+  fireEvent.keyDown(text, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.change(text, { target: { value: "@cla" } });
+  expect(screen.queryByRole("listbox")).toBeNull();
+
+  fireEvent.change(text, { target: { value: "@cla and @" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Claude Code" }));
+  expect(text.value).toBe("@cla and @Claude Code ");
+});
+
+test("mentions wake agents only when switched on, and the page says so", async () => {
+  vi.mocked(allowWaking).mockResolvedValue();
+  vi.mocked(meetingView).mockResolvedValue({
+    ...READY,
+    agents: [{ ...CODEX, name: "Claude Code", wakeable: true }],
+  });
+  open();
+  const control = await screen.findByRole("switch", {
+    name: "Mentions wake agents",
+  });
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  expect(screen.queryByText("Wakes when mentioned")).toBeNull();
+
+  fireEvent.click(control);
+  await waitFor(() => {
+    expect(allowWaking).toHaveBeenCalledWith("p1", true);
+  });
+  const until = new Date(2027, 0, 5, 14, 30).getTime();
+  await changed(
+    {
+      waking: true,
+      wakePausedUntilMs: until,
+      agents: [{ ...CODEX, name: "Claude Code", wakeable: true }],
+    },
+    2,
+  );
+  expect(await screen.findByText("Wakes when mentioned")).toBeDefined();
+  expect(
+    (await screen.findByRole("status", { name: "" })).textContent,
+  ).toContain("only your mentions wake them");
+  expect(await axeViolations()).toEqual([]);
 });
 
 test("the text for each program can be copied, and a failure says what to do", async () => {

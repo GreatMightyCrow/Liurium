@@ -5,7 +5,7 @@
 
 use std::{
     path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -15,6 +15,7 @@ use tauri::State;
 use super::{
     CommandError, Workspace,
     links::{LinkTarget, NoteLink},
+    meeting_wake::wakeable,
     notes::NotesView,
     projects::blocking,
 };
@@ -57,6 +58,11 @@ pub enum MeetingView {
         project: String,
         name: String,
         allowed: bool,
+        /// Whether a mention in the chat room wakes an agent (M5-020).
+        waking: bool,
+        /// Until when mentions by agents wake nobody, after too many; epoch ms.
+        #[cfg_attr(test, ts(type = "number | null"))]
+        wake_paused_until_ms: Option<i64>,
         /// The program an agent's program has to start, as Windows shows it; `null`
         /// when the pipe could not be opened, so that no agent can connect.
         helper: Option<String>,
@@ -88,6 +94,8 @@ pub struct MeetingAgent {
     pub task: Option<TaskName>,
     /// What it says it is doing. Its own words, untrusted and unchecked.
     pub activity: Option<String>,
+    /// A wake hook waits for it, so a mention wakes it (M5-020).
+    pub wakeable: bool,
 }
 
 pub(super) fn millis(time: SystemTime) -> i64 {
@@ -105,7 +113,7 @@ pub struct Meeting {
 }
 
 impl Workspace {
-    fn guests_in(&self, root: &ProjectRoot, guests: &Guests) -> (Vec<Guest>, u64) {
+    pub(super) fn guests_in(&self, root: &ProjectRoot, guests: &Guests) -> (Vec<Guest>, u64) {
         let (mut all, revision) = guests.all();
         all.retain(|guest| works_in(root, &guest.who.folder));
         guests.name_apart(&mut all);
@@ -129,11 +137,14 @@ impl Workspace {
             return Ok(MeetingView::NoProject);
         };
         let allowed = projects::agents_allowed(&self.app()?, &id)?;
+        let waking = projects::waking_allowed(&self.app()?, &id)?;
+        let paused = meeting.guests.wake_pause(&id, Instant::now());
         let name = self.with_open_project(|project| Ok(project.name.clone()))?;
         let (guests, revision) = self.guests_in(&root, &meeting.guests);
         let mut agents = Vec::new();
         for guest in guests.into_iter().filter(|_| allowed) {
             agents.push(MeetingAgent {
+                wakeable: wakeable(&meeting.guests, &guest),
                 id: guest.id,
                 task: self.taken(&id, &guest)?,
                 name: guest.who.name,
@@ -148,6 +159,8 @@ impl Workspace {
             project: id,
             name,
             allowed,
+            waking,
+            wake_paused_until_ms: paused.map(|left| millis(SystemTime::now() + left)),
             helper: meeting.helper.clone(),
             agents,
             revision,

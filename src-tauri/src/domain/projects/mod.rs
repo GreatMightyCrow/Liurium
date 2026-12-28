@@ -341,6 +341,27 @@ pub fn allow_agents(app: &Connection, id: &str, allowed: bool) -> Result<(), Pro
     }
 }
 
+/// Whether a mention in the chat room wakes a connected agent (M5-020).
+pub fn waking_allowed(app: &Connection, id: &str) -> Result<bool, ProjectError> {
+    app.query_row(
+        "SELECT wake_agents FROM projects WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+    .optional()?
+    .ok_or(ProjectError::Unknown)
+}
+
+pub fn allow_waking(app: &Connection, id: &str, allowed: bool) -> Result<(), ProjectError> {
+    match app.execute(
+        "UPDATE projects SET wake_agents = ?2 WHERE id = ?1",
+        params![id, allowed],
+    )? {
+        0 => Err(ProjectError::Unknown),
+        _ => Ok(()),
+    }
+}
+
 /// What marks the user's own posts in this project (`posts::Writer`), made the first
 /// time it is asked for with `make`. Never leaves Rust.
 pub fn user_key(app: &Connection, id: &str, make: bool) -> Result<Option<String>, ProjectError> {
@@ -480,7 +501,8 @@ fn register(app: &Connection, project: &Project) -> Result<(), ProjectError> {
     app.execute(
         "INSERT INTO projects (id, path, name) VALUES (?1, ?2, ?3)
          ON CONFLICT (id) DO UPDATE SET path = excluded.path, name = excluded.name,
-         agents_allowed = iif(path = excluded.path, agents_allowed, 0)",
+         agents_allowed = iif(path = excluded.path, agents_allowed, 0),
+         wake_agents = iif(path = excluded.path, wake_agents, 0)",
         params![project.id, project.root.display(), project.name],
     )?;
     Ok(())

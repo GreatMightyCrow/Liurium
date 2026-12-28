@@ -10,6 +10,14 @@ export type MeetingView = { "state": "noProject" } | { "state": "ready",
  */
 project: string, name: string, allowed: boolean, 
 /**
+ * Whether a mention in the chat room wakes an agent (M5-020).
+ */
+waking: boolean, 
+/**
+ * Until when mentions by agents wake nobody, after too many; epoch ms.
+ */
+wakePausedUntilMs: number | null, 
+/**
  * The program an agent's program has to start, as Windows shows it; `null`
  * when the pipe could not be opened, so that no agent can connect.
  */

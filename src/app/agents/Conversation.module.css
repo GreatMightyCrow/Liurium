@@ -233,6 +233,42 @@
     font-size: var(--font-size-sm);
   }
 
+  /* Names to mention, right above the text, so the eye stays where it writes. */
+  .mentions {
+    display: grid;
+    max-height: var(--size-task-text);
+    overflow-y: auto;
+    margin: 0;
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-elevated);
+    list-style: none;
+  }
+
+  .mention {
+    display: flex;
+    align-items: center;
+    min-height: var(--size-control-sm);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    cursor: default;
+  }
+
+  .mention:hover,
+  .mention[aria-selected="true"] {
+    background: var(--color-accent-muted);
+  }
+
+  @media (forced-colors: active) {
+    .mention[aria-selected="true"] {
+      forced-color-adjust: none;
+      background: var(--color-forced-selected);
+      color: var(--color-forced-on-selected);
+    }
+  }
+
   /* In a task's panel the panel itself scrolls. */
   .inPanel {
     display: grid;

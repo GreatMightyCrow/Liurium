@@ -34,12 +34,32 @@ pub struct Who {
     pub folder: PathBuf,
     pub name: String,
     pub version: String,
+    /// The name its program gives in MCP, such as `claude-code`; only to find the wake
+    /// hooks of the same program (M5-020).
+    #[serde(default)]
+    pub program: String,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct Hello {
     pub key: String,
     pub who: Who,
+    /// Set by a wake hook (M5-020): the agent's session in its program. Such a
+    /// connection calls nothing; it waits to be told `Wake`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sleep: Option<String>,
+}
+
+/// What a waiting wake hook is told (M5-020).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Wake {
+    /// The user mentioned the agent.
+    ByUser,
+    /// Another agent mentioned it.
+    ByAgent,
+    /// A newer hook of the same session waits now.
+    Replaced,
 }
 
 /// The answer to `Hello`.

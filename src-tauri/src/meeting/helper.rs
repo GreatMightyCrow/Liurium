@@ -116,6 +116,7 @@ impl Link {
         let mut who = self.who.lock().unwrap_or_else(PoisonError::into_inner);
         who.name = text("title").or_else(|| text("name")).unwrap_or_default();
         who.version = text("version").unwrap_or_default();
+        who.program = text("name").unwrap_or_default();
     }
 
     async fn connect(&self) -> Result<Wire, String> {
@@ -141,7 +142,11 @@ impl Link {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let hello = Hello { key: door.key, who };
+        let hello = Hello {
+            key: door.key,
+            who,
+            sleep: None,
+        };
         protocol::write(&mut write, &hello)
             .await
             .map_err(|_| not_running())?;

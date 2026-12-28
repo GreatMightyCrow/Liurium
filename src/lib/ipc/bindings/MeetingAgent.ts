@@ -17,4 +17,8 @@ task: TaskName | null,
 /**
  * What it says it is doing. Its own words, untrusted and unchecked.
  */
-activity: string | null, };
+activity: string | null, 
+/**
+ * A wake hook waits for it, so a mention wakes it (M5-020).
+ */
+wakeable: boolean, };

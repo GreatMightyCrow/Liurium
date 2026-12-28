@@ -84,6 +84,7 @@ const COMMANDS: &[&str] = &[
     "meeting_view",
     "wait_meeting",
     "allow_agents",
+    "allow_waking",
     "chat_room",
     "chat_write",
     "restore_note",

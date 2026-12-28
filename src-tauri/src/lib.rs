@@ -115,6 +115,7 @@ pub fn run() {
             commands::meeting::meeting_view,
             commands::meeting::wait_meeting,
             commands::meeting::allow_agents,
+            commands::meeting_wake::allow_waking,
             commands::meeting_work::chat_room,
             commands::meeting_work::chat_write,
             commands::meeting_notes::restore_note,
@@ -189,6 +190,12 @@ fn open_meeting(app_dir: Option<PathBuf>, workspace: Workspace) -> Meeting {
 /// `liurium.exe --agent-helper`, started by an agent's program (M5-012, ADR-0026).
 pub fn help_agent() {
     meeting::helper::run(helper_app_dir());
+}
+
+/// `liurium.exe --wake-hook`, started by Claude Code after every answer (M5-020). Gives
+/// the process's exit code.
+pub fn wake_hook() -> i32 {
+    meeting::hook::run(helper_app_dir())
 }
 
 /// The app data folder without Tauri; the same one as `app_data_dir`.

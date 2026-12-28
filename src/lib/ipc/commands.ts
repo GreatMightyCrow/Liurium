@@ -610,6 +610,12 @@ export function allowAgents(project: string, allowed: boolean): Promise<void> {
   return call("allow_agents", { project, allowed });
 }
 
+/** Whether a mention in the chat wakes an agent (M5-020); `project` as for
+ *  `allowAgents`. */
+export function allowWaking(project: string, allowed: boolean): Promise<void> {
+  return call("allow_waking", { project, allowed });
+}
+
 /** The chat for everyone or, with `task`, that task's thread: the newest posts or those
  *  before `before`. */
 export function chatRoom(

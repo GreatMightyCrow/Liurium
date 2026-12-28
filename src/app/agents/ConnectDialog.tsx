@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "../../ui/Button";
 import { Dialog, DialogClose } from "../../ui/Dialog";
-import { connectSteps } from "./connect";
+import { connectSteps, wakeStep } from "./connect";
 import styles from "./ConnectDialog.module.css";
 
 /** How to add Liurium to the programs agents run in. */
@@ -15,7 +15,7 @@ export function ConnectDialog({ helper }: { helper: string }) {
       actions={<DialogClose>Close</DialogClose>}
     >
       <div className={styles.programs}>
-        {connectSteps(helper).map((step) => (
+        {[...connectSteps(helper), wakeStep(helper)].map((step) => (
           <div key={step.program} className={styles.program}>
             <h3 className={styles.name}>{step.program}</h3>
             <p className={styles.hint}>{step.hint}</p>

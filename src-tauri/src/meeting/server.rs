@@ -1,10 +1,18 @@
 //! The running Liurium's side of the pipe.
 
-use std::{io, path::Path, sync::Arc, time::Duration};
+use std::{
+    future::{Future, poll_fn},
+    io,
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::Arc,
+    task::Poll,
+    time::Duration,
+};
 
 use serde_json::Value;
 use tokio::{
-    io::BufReader,
+    io::{AsyncReadExt, BufReader, ReadHalf, WriteHalf},
     net::windows::named_pipe::{NamedPipeServer, ServerOptions},
     sync::{Mutex, Semaphore},
     time::timeout,
@@ -15,8 +23,9 @@ use super::{
     protocol::{self, Answer, Call, DOOR_FILE, Door, Hello, Welcome},
 };
 
-/// Connections at once, those that have not shown the key yet included.
-const MAX_CONNECTIONS: usize = 16;
+/// Connections at once, those that have not shown the key yet included: room for every
+/// agent and every wake hook (`MAX_GUESTS`, `MAX_SLEEPERS`).
+const MAX_CONNECTIONS: usize = 24;
 /// Calls of one agent that run at once; more wait.
 const MAX_CALLS: usize = 4;
 /// Room for the longest text of a note (M5-015), also with every quote escaped.
@@ -125,6 +134,17 @@ async fn serve(
     let Some(hello) = hello.filter(|hello| same(&hello.key, key)) else {
         return Ok(());
     };
+    if let Some(session) = hello.sleep {
+        return sleep(
+            read,
+            write,
+            &session,
+            hello.who.program,
+            hello.who.folder,
+            guests,
+        )
+        .await;
+    }
     let Some(place) = guests.enter(hello.who) else {
         let full = "Too many agents are connected to Liurium.".to_owned();
         return protocol::write(&mut write, &Welcome::Refused(full)).await;
@@ -161,4 +181,47 @@ async fn serve(
         });
     }
     Ok(())
+}
+
+/// A wake hook (M5-020): waits until its agent is mentioned, a newer hook of its session
+/// takes over, or the hook is gone. It calls nothing.
+async fn sleep(
+    mut read: BufReader<ReadHalf<NamedPipeServer>>,
+    mut write: WriteHalf<NamedPipeServer>,
+    session: &str,
+    program: String,
+    folder: PathBuf,
+    guests: &Guests,
+) -> io::Result<()> {
+    // Its real path, as an agent's folder is compared by it.
+    let real = tokio::task::spawn_blocking(move || std::fs::canonicalize(folder))
+        .await
+        .map_err(io::Error::other)?;
+    let Ok(real) = real else {
+        let gone = "The folder of this session cannot be found.".to_owned();
+        return protocol::write(&mut write, &Welcome::Refused(gone)).await;
+    };
+    let Some((bed, mut woken)) = guests.lie_down(session, &program, real) else {
+        let full = "Too many sessions wait for Liurium.".to_owned();
+        return protocol::write(&mut write, &Welcome::Refused(full)).await;
+    };
+    protocol::write(&mut write, &Welcome::Come).await?;
+    // A hook says nothing more; whatever comes, or the end, means it is gone.
+    let mut byte = [0_u8; 1];
+    let mut gone = Box::pin(read.read(&mut byte));
+    let wake = poll_fn(|context| {
+        if let Poll::Ready(wake) = Pin::new(&mut woken).poll(context) {
+            return Poll::Ready(wake.ok());
+        }
+        if gone.as_mut().poll(context).is_ready() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    })
+    .await;
+    drop(bed);
+    match wake {
+        Some(wake) => protocol::write(&mut write, &wake).await,
+        None => Ok(()),
+    }
 }

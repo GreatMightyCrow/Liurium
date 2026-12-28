@@ -74,6 +74,8 @@ const MEETING: Extract<MeetingView, { state: "ready" }> = {
   project: "p",
   name: "P",
   allowed: true,
+  waking: false,
+  wakePausedUntilMs: null,
   helper: "x",
   agents: [],
   revision: 1,

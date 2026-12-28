@@ -1,13 +1,17 @@
-//! Who is connected, which task each one has taken, and how much each one may change.
-//! In memory only: all of it ends with the connection.
+//! Who is connected, which task each one has taken, and how much each one may change;
+//! and the wake hooks that wait for a mention (M5-020). In memory only: all of it ends
+//! with the connection.
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
-use super::protocol::Who;
+use tokio::sync::oneshot;
+
+use super::protocol::{Wake, Who};
 
 pub const MAX_GUESTS: usize = 8;
 const MAX_NAME_CHARS: usize = 60;
@@ -15,6 +19,13 @@ const MAX_ACTIVITY_CHARS: usize = 120;
 /// Changes and posts of one connection within a minute.
 pub const MAX_CHANGES: usize = 120;
 const MINUTE: Duration = Duration::from_secs(60);
+/// Wake hooks waiting at once.
+pub const MAX_SLEEPERS: usize = 8;
+const MAX_SESSION_CHARS: usize = 200;
+/// Wakes by agents in one project within `WAKE_SPAN`; then waking pauses, so agents that
+/// mention each other cannot run up the user's bill (M5-020).
+pub const MAX_WAKES: usize = 6;
+pub const WAKE_SPAN: Duration = Duration::from_secs(10 * 60);
 
 /// Names that could be taken for the user or for Liurium itself.
 const RESERVED: [&str; 5] = ["you", "user", "the user", "another user", "liurium"];
@@ -54,9 +65,22 @@ struct Seat {
     posts: HashSet<i64>,
 }
 
+/// A wake hook that waits.
+struct Sleeper {
+    id: u64,
+    session: String,
+    program: String,
+    /// Its real path, to compare with an agent's.
+    folder: PathBuf,
+    wake: oneshot::Sender<Wake>,
+}
+
 #[derive(Default)]
 struct Room {
     seats: Vec<Seat>,
+    sleepers: Vec<Sleeper>,
+    /// By project, when agents woke others there.
+    woken: HashMap<String, VecDeque<Instant>>,
     last_id: u64,
     /// Anything the Agents page shows.
     revision: u64,
@@ -86,6 +110,26 @@ impl Drop for Place {
         self.guests
             .change(|room| room.seats.retain(|seat| seat.guest.id != self.guest.id));
     }
+}
+
+/// A wake hook's place, given up when dropped.
+pub struct Bed {
+    guests: Guests,
+    id: u64,
+}
+
+impl Drop for Bed {
+    fn drop(&mut self) {
+        self.guests
+            .change(|room| room.sleepers.retain(|sleeper| sleeper.id != self.id));
+    }
+}
+
+/// Whether two real paths name the same folder; Windows does not care about case.
+pub fn same_folder(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy()
+        .to_lowercase()
+        .eq(&b.to_string_lossy().to_lowercase())
 }
 
 /// One short line without control characters, whatever the program sent.
@@ -143,6 +187,7 @@ impl Guests {
                 folder: who.folder,
                 name: name(&who.name),
                 version: plain(&who.version, MAX_NAME_CHARS),
+                program: plain(&who.program, MAX_NAME_CHARS),
             },
             since: SystemTime::now(),
             last: None,
@@ -333,6 +378,100 @@ impl Guests {
         self.change(|room| room.news += 1);
     }
 
+    /// Lets a wake hook wait. A hook of the same session that waited already is told
+    /// it was replaced, as its program starts a new one after every answer. `None` when
+    /// too many wait or the session has no usable id. `folder` is a real path.
+    pub fn lie_down(
+        &self,
+        session: &str,
+        program: &str,
+        folder: PathBuf,
+    ) -> Option<(Bed, oneshot::Receiver<Wake>)> {
+        let session = plain(session, MAX_SESSION_CHARS + 1);
+        if session.is_empty() || session.chars().count() > MAX_SESSION_CHARS {
+            return None;
+        }
+        let (wake, woken) = oneshot::channel();
+        let id = self.change(|room| {
+            if let Some(at) = room
+                .sleepers
+                .iter()
+                .position(|sleeper| sleeper.session == session)
+            {
+                let older = room.sleepers.remove(at);
+                // Gone already when its hook ended.
+                older.wake.send(Wake::Replaced).ok();
+            }
+            if room.sleepers.len() >= MAX_SLEEPERS {
+                return None;
+            }
+            room.last_id += 1;
+            room.sleepers.push(Sleeper {
+                id: room.last_id,
+                session,
+                program: plain(program, MAX_NAME_CHARS),
+                folder,
+                wake,
+            });
+            Some(room.last_id)
+        })?;
+        let bed = Bed {
+            guests: self.clone(),
+            id,
+        };
+        Some((bed, woken))
+    }
+
+    /// Whether a hook of this program waits in this folder (a real path).
+    pub fn sleeping(&self, program: &str, folder: &Path) -> bool {
+        self.lock()
+            .sleepers
+            .iter()
+            .any(|sleeper| sleeper.program == program && same_folder(&sleeper.folder, folder))
+    }
+
+    /// Wakes every hook of this program in this folder (a real path), and says how many.
+    pub fn wake(&self, program: &str, folder: &Path, wake: Wake) -> usize {
+        self.change(|room| {
+            let (woken, staying) = std::mem::take(&mut room.sleepers)
+                .into_iter()
+                .partition::<Vec<_>, _>(|sleeper| {
+                    sleeper.program == program && same_folder(&sleeper.folder, folder)
+                });
+            room.sleepers = staying;
+            woken
+                .into_iter()
+                .filter_map(|sleeper| sleeper.wake.send(wake).ok())
+                .count()
+        })
+    }
+
+    /// Counts a wake by an agent in a project; `false` when there were `MAX_WAKES` within
+    /// `WAKE_SPAN` before `now`.
+    pub fn may_wake(&self, project: &str, now: Instant) -> bool {
+        self.change(|room| {
+            let times = room.woken.entry(project.to_owned()).or_default();
+            forget_before(times, now);
+            let room_left = times.len() < MAX_WAKES;
+            if room_left {
+                times.push_back(now);
+            }
+            room_left
+        })
+    }
+
+    /// How long waking by agents still pauses in a project.
+    pub fn wake_pause(&self, project: &str, now: Instant) -> Option<Duration> {
+        let mut room = self.lock();
+        let times = room.woken.get_mut(project)?;
+        forget_before(times, now);
+        if times.len() < MAX_WAKES {
+            return None;
+        }
+        let first = *times.front()?;
+        Some((first + WAKE_SPAN).saturating_duration_since(now))
+    }
+
     /// The revision once it differs from `seen`, or `seen` after `at_most`.
     pub fn wait(&self, seen: u64, at_most: Duration) -> u64 {
         self.wait_on(|room| room.revision, seen, at_most)
@@ -362,5 +501,15 @@ impl Guests {
             Ok((room, _)) => number(&room),
             Err(poisoned) => number(&poisoned.into_inner().0),
         }
+    }
+}
+
+/// Drops the times that lie `WAKE_SPAN` or more before `now`.
+fn forget_before(times: &mut VecDeque<Instant>, now: Instant) {
+    while times
+        .front()
+        .is_some_and(|at| now.saturating_duration_since(*at) >= WAKE_SPAN)
+    {
+        times.pop_front();
     }
 }

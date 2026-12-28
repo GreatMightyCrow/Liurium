@@ -90,6 +90,7 @@
     "allow-meeting-view",
     "allow-wait-meeting",
     "allow-allow-agents",
+    "allow-allow-waking",
     "allow-chat-room",
     "allow-chat-write",
     "allow-restore-note",

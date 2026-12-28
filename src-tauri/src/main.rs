@@ -8,6 +8,10 @@ fn main() {
         if first == liurium_lib::meeting::helper::ARGUMENT {
             return liurium_lib::help_agent();
         }
+        // Waits for a mention of a Claude Code session outside Liurium (M5-020).
+        if first == liurium_lib::meeting::hook::ARGUMENT {
+            std::process::exit(liurium_lib::wake_hook());
+        }
         // An agent that Liurium itself started (M5-007).
         if first == liurium_lib::agents::claude::door::ARGUMENT {
             return liurium_lib::agents::claude::door::help();

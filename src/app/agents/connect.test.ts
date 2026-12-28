@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { connectSteps } from "./connect";
+import { connectSteps, wakeStep } from "./connect";
 
 const HELPER = "C:\\Program Files\\Liurium\\liurium.exe";
 
@@ -14,4 +14,27 @@ test("each program gets a text to paste with the helper's whole path", () => {
       'args = ["--agent-helper"]',
     ].join("\n"),
   ]);
+});
+
+test("the wake hook for Claude Code starts the helper's program without a shell", () => {
+  const step = wakeStep(HELPER);
+  expect(step.program).toBe("Claude Code: wake when mentioned");
+  const parsed: unknown = JSON.parse(`{${step.text}}`);
+  expect(parsed).toEqual({
+    hooks: {
+      Stop: [
+        {
+          hooks: [
+            {
+              type: "command",
+              command: HELPER,
+              args: ["--wake-hook"],
+              asyncRewake: true,
+              timeout: 30000,
+            },
+          ],
+        },
+      ],
+    },
+  });
 });

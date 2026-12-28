@@ -24,6 +24,7 @@ use crate::domain::projects::{
 use crate::meeting::{
     Guest,
     guests::{MAX_CHANGES, Taken},
+    mention,
     tools::PAGE_CHARS,
 };
 
@@ -191,7 +192,7 @@ fn version(project: &Project, id: &str) -> Result<Value, TaskError> {
     Ok(json!({ "id": id, "version": project.task_detail(id)?.task.updated_ms }))
 }
 
-fn post_json(post: &Post, mine: bool, now_ms: i64) -> Value {
+fn post_json(post: &Post, mine: bool, mentions_me: bool, now_ms: i64) -> Value {
     json!({
         "id": post.id,
         "minutesAgo": now_ms.saturating_sub(post.at_ms).max(0) / 60_000,
@@ -202,6 +203,7 @@ fn post_json(post: &Post, mine: bool, now_ms: i64) -> Value {
         },
         "byUser": post.author == PostAuthor::You,
         "byYou": mine,
+        "mentionsYou": mentions_me,
         "kind": post.kind,
         "task": post.task,
         "text": post.text,
@@ -458,10 +460,15 @@ impl Reception {
                     self.guests.posted(Some(me.id), post.id);
                     Ok(post)
                 })?;
+                // The post is written either way; a wake that fails leaves the others
+                // as they were, as with waking switched off.
+                self.workspace
+                    .wake_mentioned(&self.guests, project, &text, Some(me.id))
+                    .ok();
                 json!({ "id": post.id })
             }
-            "read_posts" => self.read_posts(project, me, &arguments(given)?)?,
-            "wait_for_news" => self.wait_for_news(project, me, &arguments(given)?)?,
+            "read_posts" => self.read_posts(project, here, me, &arguments(given)?)?,
+            "wait_for_news" => self.wait_for_news(project, here, me, &arguments(given)?)?,
             _ => return Ok(None),
         }))
     }
@@ -569,7 +576,13 @@ impl Reception {
         Ok(())
     }
 
-    fn read_posts(&self, project: &str, me: &Guest, asked: &ReadPosts) -> Result<Value, Refusal> {
+    fn read_posts(
+        &self,
+        project: &str,
+        here: &[Guest],
+        me: &Guest,
+        asked: &ReadPosts,
+    ) -> Result<Value, Refusal> {
         let part = match (asked.before, asked.after) {
             (None, None) => Part::Newest,
             (Some(id), None) => Part::Before(id),
@@ -581,7 +594,7 @@ impl Reception {
         let about = asked.task.as_deref().map_or(About::Anything, About::Task);
         let (posts, more) = self.workspace.posts(project, part, about)?;
         let forward = matches!(part, Part::After(_));
-        let shown = self.shown(me, &posts, forward);
+        let shown = self.shown(here, me, &posts, forward);
         let more = more || shown.len() < posts.len();
         let first = shown.first().map(|post| post["id"].clone());
         let last = shown.last().map(|post| post["id"].clone());
@@ -597,13 +610,18 @@ impl Reception {
 
     /// As many posts as fit into one answer, at least one, from the side that was asked
     /// for.
-    fn shown(&self, me: &Guest, posts: &[Post], forward: bool) -> Vec<Value> {
+    fn shown(&self, here: &[Guest], me: &Guest, posts: &[Post], forward: bool) -> Vec<Value> {
         let mine = self.guests.own_posts(me.id);
+        let names: Vec<&str> = here.iter().map(|one| one.who.name.as_str()).collect();
+        let mentions_me = |post: &Post| {
+            !mine.contains(&post.id)
+                && mention::mentioned(&post.text, &names).contains(&me.who.name.as_str())
+        };
         let now_ms = projects::tasks::now_ms();
         let mut size = 0;
         let mut take = |post: &Post| {
             let first = size == 0;
-            let item = post_json(post, mine.contains(&post.id), now_ms);
+            let item = post_json(post, mine.contains(&post.id), mentions_me(post), now_ms);
             size += item.to_string().chars().count();
             (first || size <= PAGE_CHARS).then_some(item)
         };
@@ -619,6 +637,7 @@ impl Reception {
     fn wait_for_news(
         &self,
         project: &str,
+        here: &[Guest],
         me: &Guest,
         asked: &WaitForNews,
     ) -> Result<Value, Refusal> {
@@ -651,7 +670,7 @@ impl Reception {
                     before: None,
                     after: Some(after),
                 };
-                return self.read_posts(project, me, &asked);
+                return self.read_posts(project, here, me, &asked);
             }
             after = posts.last().map_or(after, |post| post.id);
             let left = end.saturating_duration_since(Instant::now());
@@ -705,6 +724,11 @@ pub async fn chat_write(
     blocking(move || {
         let post = workspace.chat_write(&project, &text, task.as_deref())?;
         guests.posted(None, post.id);
+        // The post is written either way; a wake that fails leaves the agents as they
+        // were, as with waking switched off.
+        workspace
+            .wake_mentioned(&guests, &project, &text, None)
+            .ok();
         Ok(post)
     })
     .await

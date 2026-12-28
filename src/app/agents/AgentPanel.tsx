@@ -25,6 +25,9 @@ interface AgentPanelProps {
   onRestored: () => void;
   /** `null` while the switch is off. */
   agents: readonly MeetingAgent[] | null;
+  /** Whether a mention wakes agents, and its switch (M5-020). */
+  waking: boolean;
+  wakeSwitch?: ReactNode;
   threads: readonly Thread[];
   /** The task whose thread is shown. */
   open: string | null;
@@ -41,6 +44,8 @@ export function AgentPanel({
   changed,
   onRestored,
   agents,
+  waking,
+  wakeSwitch,
   threads,
   open,
   onOpen,
@@ -96,6 +101,7 @@ export function AgentPanel({
       )}
       {agents !== null && (
         <Section title="Here now">
+          {wakeSwitch}
           {agents.length === 0 ? (
             <p className={styles.hint}>
               No agent is connected. One shows up here when it starts a session
@@ -104,7 +110,13 @@ export function AgentPanel({
           ) : (
             <ul className={styles.agents}>
               {agents.map((agent) => (
-                <Agent key={agent.id} agent={agent} now={now} onOpen={onOpen} />
+                <Agent
+                  key={agent.id}
+                  agent={agent}
+                  waking={waking}
+                  now={now}
+                  onOpen={onOpen}
+                />
               ))}
             </ul>
           )}
@@ -154,10 +166,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Agent({
   agent,
+  waking,
   now,
   onOpen,
 }: {
   agent: MeetingAgent;
+  waking: boolean;
   now: Date;
   onOpen: (task: TaskName) => void;
 }) {
@@ -189,6 +203,9 @@ function Agent({
         )}
         {/* Its own words; without any, what it did last. */}
         <span className={styles.hint}>{agent.activity ?? did}</span>
+        {waking && agent.wakeable && (
+          <span className={styles.hint}>Wakes when mentioned</span>
+        )}
       </span>
     </li>
   );

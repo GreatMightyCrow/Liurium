@@ -334,9 +334,59 @@ function startAgent(dataDir: string, folder: string): Agent {
   };
 }
 
+/** A wake hook as Claude Code starts it (M5-020). */
+export interface WakeHook {
+  /** Its exit code and what it wrote for the agent, once it ended. */
+  ended: Promise<{ code: number | null; said: string }>;
+  /** Whether it still runs. */
+  running: () => boolean;
+}
+
+function startWakeHook(
+  dataDir: string,
+  folder: string,
+  session: string,
+): { hook: WakeHook; kill: () => void } {
+  const child = spawn(APP, ["--wake-hook"], {
+    cwd: folder,
+    env: { ...process.env, LIURIUM_E2E_DATA_DIR: dataDir },
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  let said = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    said += chunk.toString("utf8");
+  });
+  const ended = new Promise<{ code: number | null; said: string }>((done) => {
+    child.once("exit", (code) => {
+      done({ code, said });
+    });
+  });
+  // What Claude Code gives a Stop hook, with more than the hook reads.
+  child.stdin.end(
+    JSON.stringify({
+      session_id: session,
+      cwd: folder,
+      hook_event_name: "Stop",
+      stop_hook_active: false,
+      last_assistant_message: "Done for now.",
+    }),
+  );
+  return {
+    hook: {
+      ended,
+      running: () => child.exitCode === null && child.signalCode === null,
+    },
+    kill: () => {
+      child.kill();
+    },
+  };
+}
+
 interface App {
   /** Starts the helper as an agent's program does, working in `folder` (M5-012). */
   agent: (folder: string) => Agent;
+  /** Starts a wake hook of a Claude Code session in `folder` (M5-020). */
+  wakeHook: (folder: string, session: string) => WakeHook;
   /**
    * Starts the app and returns its page; calling it again restarts the app
    * with the same data folder.
@@ -373,6 +423,7 @@ export const test = base.extend<{ app: App }>({
     const folders = [tempFolder("liurium-e2e-data-")];
     const dataDir = folders[0] ?? "";
     const agents: Agent[] = [];
+    const hooks: (() => void)[] = [];
     let running: Running | undefined;
     try {
       await use({
@@ -388,6 +439,11 @@ export const test = base.extend<{ app: App }>({
           const agent = startAgent(dataDir, folder);
           agents.push(agent);
           return agent;
+        },
+        wakeHook: (folder, session) => {
+          const { hook, kill } = startWakeHook(dataDir, folder, session);
+          hooks.push(kill);
+          return hook;
         },
         stop: async () => {
           if (running !== undefined) {
@@ -445,6 +501,9 @@ export const test = base.extend<{ app: App }>({
       // One still running works in a project's folder, which then cannot be removed.
       for (const agent of agents) {
         agent.kill();
+      }
+      for (const kill of hooks) {
+        kill();
       }
       for (const folder of folders) {
         removeFolder(folder);

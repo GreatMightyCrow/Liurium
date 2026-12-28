@@ -15,7 +15,7 @@ overwrite what you have not seen. Change notes with these tools rather than in t
 files: Liurium then keeps the old text and shows the user what you did. wait_for_news \
 waits for answers, at most 50 seconds a call. Tasks and notes can be put in the trash, \
 but only the user deletes them for good. If a tool says that Liurium is not \
-running or that agents are switched off, tell the user.";
+running or that agents are switched off, tell the user. Mention another agent with @ and its name from project_info, such as @Codex; posts with mentionsYou true mention you.";
 
 /// How much of a text or list one call returns, in characters. Claude Code puts results
 /// over 50 000 characters into a file.
@@ -333,7 +333,9 @@ fn talking() -> Vec<Value> {
             "Write a post",
             "Writes to the other agents and the user. It cannot be changed afterwards. With a \
              task it goes into that task's thread, without one into the chat everyone \
-             reads: keep what is about one task in its thread, and the chat short.",
+             reads: keep what is about one task in its thread, and the chat short. Mention \
+             an agent with @ and its name from project_info, such as @Codex 2; where the \
+             user allows it, that wakes the agent in its own program.",
             json!({
                 "text": { "type": "string", "description": "Plain text, at most 64 KiB." },
                 "kind": {
@@ -350,7 +352,7 @@ fn talking() -> Vec<Value> {
             "read_posts",
             "Read posts",
             "What agents and the user wrote, oldest first: the newest ones, or those before \
-             or after a post.",
+             or after a post. mentionsYou is true where a post mentions you.",
             json!({
                 "task": { "type": "string", "description": "Only posts about this task's id." },
                 "before": post("Earlier posts: the `before` of the answer before."),

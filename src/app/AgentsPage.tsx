@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { useLocation } from "wouter";
 import {
   allowAgents,
+  allowWaking,
   getCurrentProject,
   type MeetingView,
   type TaskName,
@@ -116,6 +117,7 @@ function Project({
   const [read, setRead] = useState(0);
   const [cameFrom, setCameFrom] = useState<string | null>(null);
   const { allowed, helper } = view;
+  const names = allowed ? view.agents.map(({ name }) => name) : [];
   const {
     sessions,
     revision,
@@ -277,6 +279,7 @@ function Project({
                   <Composer
                     place={`${view.project}/`}
                     label="Write to everyone"
+                    names={names}
                     send={(text) => chat.send(text, null)}
                   />
                 )}
@@ -289,6 +292,7 @@ function Project({
                 thread={threads.find(({ task }) => task.id === thread.id)}
                 revision={view.revision}
                 writing={allowed}
+                names={names}
                 newInChat={
                   posts.filter(
                     ({ id, author }) => id > read && author !== "you",
@@ -311,6 +315,14 @@ function Project({
             changed={session === null ? null : (opened.talk?.changed ?? null)}
             onRestored={opened.reload}
             agents={allowed ? view.agents : null}
+            waking={view.waking}
+            wakeSwitch={
+              <WakeSwitch
+                view={view}
+                onProblem={setProblem}
+                onChanged={onChanged}
+              />
+            }
             threads={threads}
             open={thread?.id ?? null}
             onOpen={openThread}
@@ -385,5 +397,68 @@ function AgentSwitch({
         onChange={change}
       />
     </>
+  );
+}
+
+/** Whether a mention in the chat wakes an agent in its own program (M5-020). */
+function WakeSwitch({
+  view,
+  onProblem,
+  onChanged,
+}: {
+  view: Ready;
+  onProblem: (problem: string | null) => void;
+  onChanged: () => Promise<void>;
+}) {
+  const labelId = useId();
+  const meaningId = useId();
+  const [busy, setBusy] = useState(false);
+  const paused = view.wakePausedUntilMs;
+
+  const change = (next: boolean) => {
+    setBusy(true);
+    onProblem(null);
+    void allowWaking(view.project, next)
+      .catch((reason: unknown) => {
+        onProblem(
+          `The switch was not changed. ${commandErrorMessage(errorOf(reason))}`,
+        );
+      })
+      .then(onChanged)
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  return (
+    <div className={styles.wake}>
+      <div className={styles.wakeRow}>
+        <span id={labelId} className={styles.wakeLabel}>
+          Mentions wake agents
+        </span>
+        <Switch
+          labelledBy={labelId}
+          describedBy={meaningId}
+          checked={view.waking}
+          disabled={busy}
+          onChange={change}
+        />
+      </div>
+      <p id={meaningId} className={styles.wakeHint}>
+        Write @ and an agent’s name, and Claude Code goes on in its own window,
+        if it has Liurium’s wake hook (Connect an agent). Each wake costs a turn
+        of that agent.
+      </p>
+      {view.waking && paused !== null && (
+        <p role="status" className={styles.wakeHint}>
+          Agents woke each other often. Until{" "}
+          {new Date(paused).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}{" "}
+          only your mentions wake them.
+        </p>
+      )}
+    </div>
   );
 }

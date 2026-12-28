@@ -115,6 +115,7 @@ fn who(name: &str) -> Who {
         folder: PathBuf::from(r"C:\Garden"),
         name: name.to_owned(),
         version: "1.0".to_owned(),
+        program: String::new(),
     }
 }
 
@@ -140,6 +141,7 @@ async fn enter(door: &Door, name: &str) -> (BufReader<NamedPipeClient>, Option<W
     let hello = Hello {
         key: door.key.clone(),
         who: who(name),
+        sleep: None,
     };
     protocol::write(&mut client, &hello).await.expect("hello");
     let mut client = BufReader::new(client);
@@ -226,6 +228,7 @@ fn without_the_key_there_is_no_answer_and_no_place() {
             let hello = Hello {
                 key: door.key,
                 who: who("Stranger"),
+                sleep: None,
             };
             protocol::write(&mut client, &hello).await.expect("hello");
             // A call right behind it must not slip through either.
@@ -542,6 +545,8 @@ fn the_helper_introduces_itself_and_the_agent() {
         // Shown before it used any tool, under the name people know.
         house.until(1).await;
         assert_eq!(house.guests.all().0[0].who.name, "Codex");
+        // Its program's own name finds its wake hooks (M5-020).
+        assert_eq!(house.guests.all().0[0].who.program, "codex-mcp-client");
 
         // Without an id nobody waits for an answer.
         talk.say(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
@@ -726,5 +731,161 @@ fn every_tool_is_described_and_says_whether_it_changes_something() {
     let start: String = tools::INSTRUCTIONS.chars().take(512).collect();
     for needed in ["project_info", "take_task", "write_post", "byUser"] {
         assert!(start.contains(needed), "{needed}: {start}");
+    }
+}
+
+/// Wake hooks (M5-020), through the real pipe.
+mod waking {
+    use std::{
+        fs,
+        path::Path,
+        time::{Duration, Instant},
+    };
+
+    use tokio::time::timeout;
+
+    use super::{House, SOON, run};
+    use crate::meeting::{
+        guests::MAX_SLEEPERS,
+        hook::{self, CLAUDE_CODE},
+        protocol::Wake,
+    };
+    use crate::test_support::temp_dir;
+
+    async fn until(check: impl Fn() -> bool) {
+        timeout(SOON, async {
+            while !check() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("in time");
+    }
+
+    fn hook(app: &Path, session: &str, folder: &Path) -> tokio::task::JoinHandle<Option<Wake>> {
+        let input = hook::test_input(session, folder.to_owned());
+        tokio::spawn(hook::wait(
+            Some(app.to_owned()),
+            input,
+            Instant::now() + SOON,
+        ))
+    }
+
+    #[test]
+    fn a_hook_waits_in_liurium_until_its_agent_is_woken() {
+        run(async {
+            let dir = temp_dir();
+            let app = dir.path().join("app");
+            fs::create_dir(&app).expect("folder");
+            let house = House::open(&app);
+            let real = fs::canonicalize(dir.path()).expect("real path");
+
+            let waiting = hook(&app, "session-1", dir.path());
+            until(|| house.guests.sleeping(CLAUDE_CODE, &real)).await;
+            // Another program or folder wakes nothing.
+            assert_eq!(house.guests.wake("codex", &real, Wake::ByUser), 0);
+            assert_eq!(house.guests.wake(CLAUDE_CODE, &app, Wake::ByUser), 0);
+
+            assert_eq!(house.guests.wake(CLAUDE_CODE, &real, Wake::ByAgent), 1);
+            let heard = timeout(SOON, waiting).await.expect("in time").expect("ran");
+            assert_eq!(heard, Some(Wake::ByAgent));
+            assert!(!house.guests.sleeping(CLAUDE_CODE, &real));
+            // A hook is no agent.
+            assert!(house.guests.all().0.is_empty());
+        });
+    }
+
+    #[test]
+    fn a_newer_hook_of_the_same_session_replaces_the_older_one() {
+        run(async {
+            let dir = temp_dir();
+            let app = dir.path().join("app");
+            fs::create_dir(&app).expect("folder");
+            let house = House::open(&app);
+            let real = fs::canonicalize(dir.path()).expect("real path");
+
+            let older = hook(&app, "session-1", dir.path());
+            until(|| house.guests.sleeping(CLAUDE_CODE, &real)).await;
+            let newer = hook(&app, "session-1", dir.path());
+            let heard = timeout(SOON, older).await.expect("in time").expect("ran");
+            assert_eq!(heard, Some(Wake::Replaced));
+
+            until(|| house.guests.sleeping(CLAUDE_CODE, &real)).await;
+            assert_eq!(house.guests.wake(CLAUDE_CODE, &real, Wake::ByUser), 1);
+            let heard = timeout(SOON, newer).await.expect("in time").expect("ran");
+            assert_eq!(heard, Some(Wake::ByUser));
+        });
+    }
+
+    #[test]
+    fn a_hook_that_ends_gives_its_place_back() {
+        run(async {
+            let dir = temp_dir();
+            let app = dir.path().join("app");
+            fs::create_dir(&app).expect("folder");
+            let house = House::open(&app);
+            let real = fs::canonicalize(dir.path()).expect("real path");
+
+            let waiting = hook(&app, "session-1", dir.path());
+            until(|| house.guests.sleeping(CLAUDE_CODE, &real)).await;
+            waiting.abort();
+            until(|| !house.guests.sleeping(CLAUDE_CODE, &real)).await;
+        });
+    }
+
+    #[test]
+    fn a_hook_gives_up_without_liurium_or_its_folder() {
+        run(async {
+            let dir = temp_dir();
+            let app = dir.path().join("app");
+            fs::create_dir(&app).expect("folder");
+
+            // No Liurium: nothing to wait in, and too little time to look again.
+            let input = hook::test_input("session-1", dir.path().to_owned());
+            let end = Instant::now() + Duration::from_secs(1);
+            let heard = timeout(SOON, hook::wait(Some(app.clone()), input, end)).await;
+            assert_eq!(heard.expect("in time"), None);
+
+            let _house = House::open(&app);
+            let gone = dir.path().join("gone");
+            let heard = timeout(SOON, hook(&app, "session-1", &gone)).await;
+            assert_eq!(heard.expect("in time").expect("ran"), None);
+        });
+    }
+
+    #[test]
+    fn only_so_many_hooks_wait_at_once() {
+        let guests = crate::meeting::Guests::default();
+        let dir = temp_dir();
+        let beds: Vec<_> = (0..MAX_SLEEPERS)
+            .map(|number| {
+                guests
+                    .lie_down(&format!("s{number}"), CLAUDE_CODE, dir.path().to_owned())
+                    .expect("a bed")
+            })
+            .collect();
+        assert!(
+            guests
+                .lie_down("one more", CLAUDE_CODE, dir.path().to_owned())
+                .is_none()
+        );
+        // A session that waits already gets its place again.
+        assert!(
+            guests
+                .lie_down("s0", CLAUDE_CODE, dir.path().to_owned())
+                .is_some()
+        );
+        assert!(
+            guests
+                .lie_down("", CLAUDE_CODE, dir.path().to_owned())
+                .is_none()
+        );
+        let long = "x".repeat(201);
+        drop(beds);
+        assert!(
+            guests
+                .lie_down(&long, CLAUDE_CODE, dir.path().to_owned())
+                .is_none()
+        );
     }
 }

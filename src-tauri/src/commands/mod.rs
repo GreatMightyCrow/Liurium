@@ -20,6 +20,9 @@ pub mod meeting_notes;
 mod meeting_notes_tests;
 #[cfg(test)]
 mod meeting_tests;
+pub mod meeting_wake;
+#[cfg(test)]
+mod meeting_wake_tests;
 pub mod meeting_work;
 #[cfg(test)]
 mod meeting_work_tests;

@@ -18,6 +18,8 @@ interface TaskThreadProps {
   thread: Thread | undefined;
   revision: number;
   writing: boolean;
+  /** The agents here, to mention (M5-020). */
+  names: readonly string[];
   /** Posts of others that came into the chat since the reader left it. */
   newInChat: number;
   onBack: () => void;
@@ -31,6 +33,7 @@ export function TaskThread({
   thread,
   revision,
   writing,
+  names,
   newInChat,
   onBack,
   onOpenTask,
@@ -94,6 +97,7 @@ export function TaskThread({
         <Composer
           place={`${project}/${task.id}`}
           label="Write in this thread"
+          names={names}
           send={(text) => state.send(text, task.id)}
         />
       )}

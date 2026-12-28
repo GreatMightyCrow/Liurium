@@ -1007,6 +1007,42 @@ fn agents_are_switched_off_until_they_are_allowed_and_again_after_removing() {
     assert!(!agents_allowed(&app, &id).expect("switch"));
 }
 
+#[test]
+fn waking_is_switched_per_project_and_starts_off() {
+    let dir = temp_dir();
+    let app = app(dir.path());
+    let garden = dir.path().join("Garden");
+    let notes = dir.path().join("Notes");
+    fs::create_dir(&garden).expect("folder");
+    fs::create_dir(&notes).expect("folder");
+    let id = add(&app, &garden).expect("added").id;
+    let other = add(&app, &notes).expect("added").id;
+    assert!(!waking_allowed(&app, &id).expect("switch"));
+
+    allow_waking(&app, &id, true).expect("on");
+    assert!(waking_allowed(&app, &id).expect("switch"));
+    assert!(!waking_allowed(&app, &other).expect("switch"));
+    // Apart from the switch for agents.
+    assert!(!agents_allowed(&app, &id).expect("switch"));
+    open(&app, &id).expect("opened");
+    assert!(waking_allowed(&app, &id).expect("switch"));
+
+    let moved = dir.path().join("Moved");
+    fs::rename(&garden, &moved).expect("moved");
+    locate(&app, &id, &moved).expect("located");
+    assert!(!waking_allowed(&app, &id).expect("switch"));
+
+    remove(&app, &id).expect("removed");
+    assert!(matches!(
+        waking_allowed(&app, &id),
+        Err(ProjectError::Unknown)
+    ));
+    assert!(matches!(
+        allow_waking(&app, &id, true),
+        Err(ProjectError::Unknown)
+    ));
+}
+
 // A project from elsewhere can carry an id this Liurium already knows.
 #[test]
 fn a_project_in_another_folder_starts_with_agents_switched_off() {

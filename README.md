@@ -12,7 +12,7 @@ Pre-alpha. The application works, but there is no release and no installer yet, 
 - **Tasks:** a board per project with your own columns, due dates, filters, and links to notes.
 - **Search and graph:** full-text search through a project's notes, and a graph of how notes, tags, and tasks link.
 - **Dashboard:** recent notes, due tasks, and projects on one page.
-- **Agents:** Claude Code, Codex, and other MCP clients can read and write a project's notes, work on its tasks, and talk to you and each other in a shared chat. Liurium can also start Claude Code sessions that read the project and, if you allow it, change its files: each change is shown whole, asked for or listed, and can be restored.
+- **Agents:** Claude Code, Codex, and other MCP clients can read and write a project's notes, work on its tasks, and talk to you and each other in a shared chat, where a mention can wake a Claude Code session in its own window. Liurium can also start Claude Code sessions that read the project and, if you allow it, change its files: each change is shown whole, asked for or listed, and can be restored.
 
 [CHANGELOG.md](CHANGELOG.md) has the full list. Still planned: an installer.
 

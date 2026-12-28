@@ -65,6 +65,8 @@ Nothing has been released yet. This section lists what the application can do to
 - Characters that are invisible or turn the reading direction are shown by their code in a question, so a change cannot look like something else.
 - Before a session first changes a file, Liurium keeps its old text in the project. "Changed by this session" lists every file with Restore, which brings the old text back and moves the current one to the project's trash. Liurium writes nothing it cannot restore without saying so in the question, and never writes a file that has unsaved text in the editor or changed after you were asked.
 - A session that waits for your answer is marked in the session list and with a dot at Agents in the sidebar.
+- Write `@` and an agent's name in the chat or a thread to mention it; the field suggests the names, and an agent learns which posts mention it.
+- With "Mentions wake agents" switched on (per project, off by default), a mention wakes a Claude Code session outside Liurium in its own window, if Liurium's wake hook is added to Claude Code (shown under Connect an agent). The hook waits without costing anything, and tells the agent only that it was mentioned. Agents can wake each other at most 6 times in 10 minutes per project; your mentions always wake. Codex is not woken this way, because its hook would hold your own messages while it waits.
 
 #### Application
 

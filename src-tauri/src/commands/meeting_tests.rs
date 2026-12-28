@@ -59,6 +59,7 @@ impl House {
             folder: folder.to_owned(),
             name: name.to_owned(),
             version: "1.2".to_owned(),
+            program: name.to_lowercase().replace(' ', "-"),
         };
         self.reception.guests.enter(who).expect("a place")
     }

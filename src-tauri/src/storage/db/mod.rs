@@ -44,6 +44,7 @@ static APP_SCHEMA: Schema = Schema {
         include_str!("migrations/app/0003_agents_allowed.sql"),
         include_str!("migrations/app/0004_user_key.sql"),
         include_str!("migrations/app/0005_agent_blocked.sql"),
+        include_str!("migrations/app/0006_wake_agents.sql"),
     ],
 };
 
